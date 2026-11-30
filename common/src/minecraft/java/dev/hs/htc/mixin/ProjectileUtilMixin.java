@@ -45,8 +45,8 @@ abstract class ProjectileUtilMixin {
             if (c.isAlive() && c.getDeltaMovement().horizontalDistanceSqr()<0.0001
                     && c.getSwelling(1.0F)<=0.0F) {
                 double t=CreeperGeometry.hit(htc$point(from),htc$point(to),
-                    htc$point(c.position()),c.getScale(),Math.toRadians(-c.yBodyRot),
-                    Math.toRadians(-c.getYHeadRot()),Math.toRadians(c.getXRot()));
+                    htc$point(c.position()),c.getScale(),Math.toRadians(c.yBodyRot),
+                    Math.toRadians(c.getYHeadRot()),Math.toRadians(c.getXRot()));
                 return Double.isFinite(t)?from.add(to.subtract(from).scale(t)):null;
             }
         }
