@@ -5,3 +5,8 @@ tasks.register('geometryTest', JavaExec) {
     mainClass = 'dev.hs.htc.geometry.FenceGeometryTest'
 }
 tasks.named('check') { dependsOn geometryTest }
+
+// O teste geométrico é executado por JavaExec, não por JUnit.
+tasks.named('test', Test) {
+    failOnNoDiscoveredTests = false
+}
