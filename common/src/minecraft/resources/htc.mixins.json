@@ -4,7 +4,10 @@
   "package": "dev.hs.htc.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "CrossCollisionBlockMixin"
+    "CrossCollisionBlockMixin",
+    "WallBlockMixin",
+    "FenceGateBlockMixin",
+    "ProjectileUtilMixin"
   ],
   "injectors": {
     "defaultRequire": 1

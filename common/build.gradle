@@ -10,3 +10,10 @@ tasks.named('check') { dependsOn geometryTest }
 tasks.named('test', Test) {
     failOnNoDiscoveredTests = false
 }
+
+tasks.register('extendedGeometryTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.hs.htc.geometry.ExtendedGeometryTest'
+}
+tasks.named('check') { dependsOn extendedGeometryTest }
