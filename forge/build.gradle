@@ -1,0 +1,25 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version "${forgegradle_version}"
+}
+apply from: rootProject.file('gradle/shared.gradle')
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    runs {
+        configureEach {
+            workingDir.convention layout.projectDirectory.dir('run')
+            args '--mixin.config=htc.mixins.json'
+        }
+        register('client') {}
+        register('server') { args '--nogui' }
+    }
+}
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+}
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+}
+tasks.named('jar', Jar) { manifest { attributes('MixinConfigs': 'htc.mixins.json') } }

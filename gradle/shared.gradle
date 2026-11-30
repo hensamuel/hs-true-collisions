@@ -1,0 +1,9 @@
+// Compilar as mesmas fontes em cada JAR, sem dependência externa em runtime.
+sourceSets.main.java.srcDirs rootProject.file('common/src/main/java'), rootProject.file('common/src/minecraft/java')
+sourceSets.main.resources.srcDir rootProject.file('common/src/minecraft/resources')
+tasks.named('processResources') {
+    inputs.property 'mod_version', rootProject.mod_version
+    filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml', 'META-INF/mods.toml']) {
+        expand mod_version: rootProject.mod_version
+    }
+}

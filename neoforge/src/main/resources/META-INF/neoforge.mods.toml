@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+[[mods]]
+modId="htc"
+version="${mod_version}"
+displayName="HS True Collisions"
+description="Colisões fiéis à geometria do Minecraft."
+[[mixins]]
+config="htc.mixins.json"
+[[dependencies.htc]]
+modId="neoforge"
+type="required"
+versionRange="[26.3.0.118,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.htc]]
+modId="minecraft"
+type="required"
+versionRange="[26.3]"
+ordering="NONE"
+side="BOTH"

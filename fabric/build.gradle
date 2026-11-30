@@ -1,0 +1,8 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+apply from: rootProject.file('gradle/shared.gradle')
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+}

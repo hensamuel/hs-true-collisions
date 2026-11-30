@@ -1,0 +1,7 @@
+plugins { id 'java-library' }
+tasks.register('geometryTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.hs.htc.geometry.FenceGeometryTest'
+}
+tasks.named('check') { dependsOn geometryTest }
