@@ -92,9 +92,9 @@ public final class PanelShapes {
     }
 
     public static VoxelShape refine(BlockState state,VoxelShape original) {
-        Class<?> type=state.getBlock().getClass();
+        var block=state.getBlock();
         if(DATA.isEmpty() || original.isEmpty() ||
-            !((DOORS && type==DoorBlock.class)||(TRAPDOORS && type==TrapDoorBlock.class))) return original;
+            !((DOORS && block instanceof DoorBlock)||(TRAPDOORS && block instanceof TrapDoorBlock))) return original;
         Entry entry=CACHE.computeIfAbsent(state,PanelShapes::lookup);
         // Verifica posição e espessura do painel contra o contorno do jogo.
         // Se um modelo divergir, nunca substitui a colisão por uma forma deslocada.
