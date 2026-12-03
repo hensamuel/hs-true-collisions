@@ -17,3 +17,5 @@ tasks.register('extendedGeometryTest', JavaExec) {
     mainClass = 'dev.hs.htc.geometry.ExtendedGeometryTest'
 }
 tasks.named('check') { dependsOn extendedGeometryTest }
+
+apply from: rootProject.file('gradle/panel-geometry.gradle')

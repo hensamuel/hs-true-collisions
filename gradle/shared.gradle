@@ -7,3 +7,7 @@ tasks.named('processResources') {
         expand mod_version: rootProject.mod_version
     }
 }
+
+// O mesmo recurso de colisão gerado acompanha os três loaders.
+sourceSets.main.resources.srcDir rootProject.file('common/build/generated/htcPanelResources')
+tasks.named('processResources') { dependsOn ':common:generatePanelGeometry' }

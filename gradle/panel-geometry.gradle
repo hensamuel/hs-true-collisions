@@ -1,0 +1,261 @@
+import groovy.json.JsonSlurper
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+import java.util.zip.ZipFile
+
+// Geração offline a partir dos assets vanilla. Nenhuma classe gráfica do jogo no servidor.
+class HtcPanelCompiler {
+    static final String ASSETS = 'assets/minecraft/'
+    static Object json(ZipFile zip, String path) {
+        def e = zip.getEntry(path)
+        if (e == null) throw new IllegalArgumentException("Asset ausente: " + path)
+        zip.getInputStream(e).withCloseable { new JsonSlurper().parse(it, 'UTF-8') }
+    }
+    static String pathOf(String id, String folder, String ext) {
+        if (id.contains(':') && !id.startsWith('minecraft:'))
+            throw new IllegalArgumentException('Namespace não vanilla')
+        return ASSETS + folder + '/' + id.replaceFirst('^minecraft:', '') + ext
+    }
+    static Map resolveModel(ZipFile zip, String id, Set<String> seen = new HashSet<String>()) {
+        if (!seen.add(id) || seen.size() > 32) throw new IllegalArgumentException('Ciclo de modelos')
+        Map m = (Map) json(zip, pathOf(id, 'models', '.json'))
+        Map parent = m.parent ? resolveModel(zip, (String)m.parent, seen) : [:]
+        Map textures = new LinkedHashMap((Map)(parent.textures ?: [:]))
+        textures.putAll((Map)(m.textures ?: [:]))
+        return [elements: m.containsKey('elements') ? m.elements : parent.elements, textures:textures]
+    }
+    static BufferedImage texture(ZipFile zip, Map textures, String ref, Map images) {
+        Set seen = [] as Set
+        while (ref?.startsWith('#')) {
+            if (!seen.add(ref)) throw new IllegalArgumentException('Ciclo de textura')
+            ref = (String)textures[ref.substring(1)]
+        }
+        if (!ref) throw new IllegalArgumentException('Textura não resolvida')
+        String path = pathOf(ref, 'textures', '.png')
+        if (!images.containsKey(path)) {
+            if (zip.getEntry(path + '.mcmeta') != null) throw new IllegalArgumentException('Textura animada')
+            def entry = zip.getEntry(path)
+            if (entry == null) throw new IllegalArgumentException('PNG ausente')
+            BufferedImage image = zip.getInputStream(entry).withCloseable { ImageIO.read(it) }
+            if (image == null || image.width != 16 || image.height != 16)
+                throw new IllegalArgumentException('Textura fora da resolução vanilla de 16x16')
+            images[path] = image
+        }
+        return (BufferedImage)images[path]
+    }
+
+    // Coordenadas da face vistas por fora, antes da rotação do blockstate.
+    static List<Double> faceUV(String face, List<Double> p) {
+        double x=p[0], y=p[1], z=p[2]
+        switch (face) {
+            case 'west':  return [z,16d-y]
+            case 'east':  return [16d-z,16d-y]
+            case 'north': return [16d-x,16d-y]
+            case 'south': return [x,16d-y]
+            case 'up':    return [x,z]
+            case 'down':  return [x,16d-z]
+            default: throw new IllegalArgumentException('Face desconhecida')
+        }
+    }
+    static boolean solid(BufferedImage image, String face, Map data, List<Double> p) {
+        List<Double> uv = faceUV(face,p)
+        // Este compilador aceita painéis com faces largas 16x16; UV explícito pode espelhar.
+        double s=uv[0]/16d, t=uv[1]/16d
+        int rotation=(data.rotation ?: 0) as int
+        if (face=='down') rotation=(360-rotation)%360
+        switch (rotation) {
+            case 0: break
+            case 90: double tmp=s; s=t; t=1d-tmp; break
+            case 180: s=1d-s; t=1d-t; break
+            case 270: double tmp2=s; s=1d-t; t=tmp2; break
+            default: throw new IllegalArgumentException('Rotação UV não suportada')
+        }
+        List rect = (List)(data.uv ?: [0,0,16,16])
+        if (rect.size()!=4 || rect.any { it<0 || it>16 } ||
+            Math.abs((double)rect[2]-(double)rect[0])!=16d ||
+            Math.abs((double)rect[3]-(double)rect[1])!=16d)
+            throw new IllegalArgumentException('UV não cobre o painel')
+        int u=(int)Math.floor((double)rect[0]+s*((double)rect[2]-(double)rect[0]))
+        int v=(int)Math.floor((double)rect[1]+t*((double)rect[3]-(double)rect[1]))
+        u=Math.max(0,Math.min(15,u)); v=Math.max(0,Math.min(15,v))
+        // Alpha parcial é material sólido (não é um furo).
+        return (image.getRGB(u,v) >>> 24) != 0
+    }
+    static List<Integer> rotate(List<Integer> b, Map variant) {
+        int rx=(variant.x ?: 0) as int, ry=(variant.y ?: 0) as int
+        if (!(rx in [0,90,180,270]) || !(ry in [0,90,180,270]) ||
+            (variant.z ?: 0) != 0 || variant.uvlock)
+            throw new IllegalArgumentException('Rotação de variante não suportada')
+        List<Integer> low=[16,16,16], high=[0,0,0]
+        for (int x : [b[0],b[3]]) for (int y : [b[1],b[4]]) for (int z : [b[2],b[5]]) {
+            int a=x,c=y,d=z
+            for (int n=0;n<rx/90;n++) {int prev=c; c=d; d=16-prev}
+            for (int n=0;n<ry/90;n++) {int prev=a; a=16-d; d=prev}
+            List<Integer> p=[a,c,d]
+            for (int i=0;i<3;i++) {low[i]=Math.min(low[i],p[i]);high[i]=Math.max(high[i],p[i])}
+        }
+        return low+high
+    }
+    // Uma passagem por linhas, fundindo retângulos contíguos de material.
+    static List<List<Integer>> rectangles(boolean[][] mask, List<Integer> lo, List<Integer> hi,
+                                            int axis, int a, int b) {
+        boolean[][] used=new boolean[16][16]
+        List result=[]
+        for(int v=0;v<16;v++) for(int u=0;u<16;u++) {
+            if(!mask[v][u] || used[v][u]) continue
+            int endU=u+1
+            while(endU<16 && mask[v][endU] && !used[v][endU]) endU++
+            int endV=v+1
+            while(endV<16) {
+                boolean ok=true
+                for(int k=u;k<endU;k++) if(!mask[endV][k] || used[endV][k]) {ok=false;break}
+                if(!ok) break
+                endV++
+            }
+            for(int j=v;j<endV;j++) for(int k=u;k<endU;k++) used[j][k]=true
+            List<Integer> from=new ArrayList<>(lo), to=new ArrayList<>(hi)
+            from[a]=u;to[a]=endU;from[b]=v;to[b]=endV
+            result.add(from+to)
+        }
+        return result
+    }
+    static Map compileVariant(ZipFile zip, Map variant, Map images) {
+        Map model=resolveModel(zip,(String)variant.model)
+        if (!(model.elements instanceof List) || model.elements.size()!=1)
+            throw new IllegalArgumentException('Modelo não é um painel único')
+        Map element=(Map)model.elements[0]
+        if (element.rotation) throw new IllegalArgumentException('Elemento rotacionado')
+        List<Integer> lo=element.from.collect { if(it!=(int)it) throw new IllegalArgumentException('Coordenada fracionária'); (int)it }
+        List<Integer> hi=element.to.collect { if(it!=(int)it) throw new IllegalArgumentException('Coordenada fracionária'); (int)it }
+        if (lo.size()!=3 || hi.size()!=3 || lo.any{it<0} || hi.any{it>16})
+            throw new IllegalArgumentException('Limites fora do bloco')
+        List<Integer> lengths=(0..2).collect{hi[it]-lo[it]}
+        int axis=lengths.indexOf(3)
+        if(axis<0 || lengths.count(16)!=2) throw new IllegalArgumentException('Painel diferente de 16x16x3')
+        List<Integer> axes=(0..2).findAll{it!=axis}
+        int a=axes[0],b=axes[1]
+        List<String> faces=[['west','east'],['down','up'],['north','south']][axis]
+        Map f=(Map)element.faces[faces[0]], g=(Map)element.faces[faces[1]]
+        if(!f || !g) throw new IllegalArgumentException('Face larga ausente')
+        BufferedImage front=texture(zip,(Map)model.textures,(String)f.texture,images)
+        BufferedImage back=texture(zip,(Map)model.textures,(String)g.texture,images)
+        boolean[][] mask=new boolean[16][16]
+        int holes=0
+        for(int v=0;v<16;v++) for(int u=0;u<16;u++) {
+            List<Double> p=[8d,8d,8d]
+            p[a]=u+0.5d;p[b]=v+0.5d
+            // Bordas conservadas: o modelo também pode ter faces laterais opacas.
+            mask[v][u]=(u==0 || u==15 || v==0 || v==15 ||
+                solid(front,faces[0],f,p) || solid(back,faces[1],g,p))
+            if(!mask[v][u]) holes++
+        }
+        if(holes==0) return null
+        List<Integer> envelope=rotate(lo+hi,variant)
+        def boxes=rectangles(mask,lo,hi,axis,a,b).collect{rotate(it,variant)}
+        return [envelope:envelope,boxes:boxes,holes:holes]
+    }
+    static String key(String variant) {
+        return variant.split(',').findAll{!it.startsWith('powered=') && !it.startsWith('waterlogged=')}.sort().join(',')
+    }
+    static Map compile(ZipFile zip) {
+        Map<String,String> rows=new TreeMap<>()
+        Set<String> unsupported=new TreeSet<>()
+        Set<String> conflict=new HashSet<>()
+        Map images=[:]
+        List<String> names=Collections.list(zip.entries()).collect{it.name}.findAll{
+            it.startsWith(ASSETS+'blockstates/') && (it.endsWith('_door.json') || it.endsWith('_trapdoor.json'))
+        }.sort()
+        int variants=0
+        for(String name:names) {
+            String id='minecraft:'+name.substring((ASSETS+'blockstates/').length(),name.length()-5)
+            Map data=(Map)json(zip,name)
+            if(!(data.variants instanceof Map)) {unsupported.add(id+' (multipart)');continue}
+            data.variants.each { state, variant ->
+                String k=id+'|'+key((String)state)
+                variants++
+                try {
+                    if(!(variant instanceof Map)) throw new IllegalArgumentException('Variantes aleatórias')
+                    Map panel=compileVariant(zip,(Map)variant,images)
+                    String row=panel==null ? '' : panel.envelope.join(',')+'|'+panel.boxes.collect{it.join(',')}.join(';')
+                    if(rows.containsKey(k) && rows[k]!=row) conflict.add(k)
+                    else rows[k]=row
+                } catch(IllegalArgumentException ex) {
+                    unsupported.add(id+' ('+ex.message+')')
+                    conflict.add(k)
+                }
+            }
+        }
+        conflict.each{rows.remove(it)}
+        rows.entrySet().removeIf{it.value.isEmpty()}
+        return [rows:rows,unsupported:unsupported,variants:variants]
+    }
+}
+
+// Busca apenas instalações/caches conhecidos, sem novo download. Um JAR explícito tem prioridade.
+def mcVersion = rootProject.minecraft_version.toString()
+def outputDir = layout.buildDirectory.dir('generated/htcPanelResources')
+tasks.register('generatePanelGeometry') {
+    outputs.dir(outputDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        def explicit=providers.gradleProperty('htcAssetsJar').orNull
+        List<File> candidates=[]
+        if(explicit) candidates.add(rootProject.file(explicit))
+        else {
+            File loom=new File(gradle.gradleUserHomeDir,'caches/fabric-loom/'+mcVersion)
+            if(loom.isDirectory()) {
+                candidates.addAll(fileTree(loom){include '**/minecraft-client.jar','**/minecraft-merged.jar','**/minecraft-common.jar'}.files)
+            }
+            if(System.getenv('APPDATA')) candidates.add(new File(System.getenv('APPDATA'),".minecraft/versions/"+mcVersion+"/"+mcVersion+".jar"))
+            candidates.add(new File(System.getProperty('user.home'),".minecraft/versions/"+mcVersion+"/"+mcVersion+".jar"))
+            candidates.add(new File(System.getProperty('user.home'),"Library/Application Support/minecraft/versions/"+mcVersion+"/"+mcVersion+".jar"))
+        }
+        File source=candidates.find { File jar ->
+            if(!jar.isFile()) return false
+            try {
+                new ZipFile(jar).withCloseable { zip ->
+                    Map version=(Map)HtcPanelCompiler.json(zip,'version.json')
+                    (version.id==mcVersion || version.name==mcVersion) &&
+                        zip.getEntry('assets/minecraft/blockstates/oak_door.json')!=null &&
+                        zip.getEntry('assets/minecraft/textures/block/oak_door_top.png')!=null
+                }
+            } catch(Exception ignored) { false }
+        }
+        if(source==null) throw new GradleException('HTC: JAR cliente vanilla '+mcVersion+' não encontrado. Informe -PhtcAssetsJar="caminho/do/cliente.jar". Nenhum download adicional foi iniciado.')
+        Map result=new ZipFile(source).withCloseable{HtcPanelCompiler.compile(it)}
+        if(result.rows.isEmpty()) throw new GradleException('HTC: nenhum painel com recortes gerado. Verifique os assets e a compatibilidade do compilador: '+result.unsupported)
+        File output=outputDir.get().file('htc/panel-shapes.txt').asFile
+        output.parentFile.mkdirs()
+        output.setText('# HTC panel geometry v1; Minecraft '+mcVersion+'\n'+
+            result.rows.collect{k,v->k+'|'+v}.join('\n')+'\n','UTF-8')
+        logger.lifecycle('HTC: '+result.rows.size()+' estados com recortes; '+result.variants+' variantes examinadas. Fonte: '+source)
+        if(result.unsupported) logger.warn('HTC: fallback vanilla em modelos não suportados: '+result.unsupported)
+    }
+}
+
+tasks.register('panelGeometryTest') {
+    doLast {
+        BufferedImage img=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB)
+        for(int y=0;y<16;y++) for(int x=0;x<16;x++) img.setRGB(x,y,0xff224466 as int)
+        img.setRGB(2,3,0); img.setRGB(3,3,0x80224466 as int)
+        assert !HtcPanelCompiler.solid(img,'west',[uv:[0,0,16,16]],[1.5d,12.5d,2.5d])
+        assert HtcPanelCompiler.solid(img,'west',[uv:[0,0,16,16]],[1.5d,12.5d,3.5d])
+        assert !HtcPanelCompiler.solid(img,'east',[uv:[16,0,0,16]],[1.5d,12.5d,2.5d])
+        assert HtcPanelCompiler.solid(img,'east',[uv:[0,0,16,16]],[1.5d,12.5d,2.5d])
+        boolean[][] mask=new boolean[16][16]
+        for(int v=0;v<16;v++) for(int u=0;u<16;u++) mask[v][u]=!(u>=4 && u<12 && v>=4 && v<12)
+        def boxes=HtcPanelCompiler.rectangles(mask,[0,0,0],[3,16,16],0,1,2)
+        assert boxes.size()==4
+        assert boxes.sum{(it[3]-it[0])*(it[4]-it[1])*(it[5]-it[2])}==3*(256-64)
+        for(int y=0;y<16;y++) for(int z=0;z<16;z++) {
+            int count=boxes.count{y>=it[1] && y<it[4] && z>=it[2] && z<it[5]}
+            assert count==(mask[z][y]?1:0)
+        }
+        assert HtcPanelCompiler.rotate([0,0,0,3,16,16],[y:90])==[0,0,0,16,16,3]
+        assert HtcPanelCompiler.rotate([0,0,0,3,16,16],[y:180])==[13,0,0,16,16,16]
+        assert HtcPanelCompiler.rotate([0,0,0,16,3,16],[x:90])==[0,0,13,16,16,16]
+        assert HtcPanelCompiler.key('powered=true,open=false,facing=north,waterlogged=false')=='facing=north,open=false'
+        logger.lifecycle('HTC: alfa, espelhamento UV, fusão de retângulos, rotações e chave de estado validados.')
+    }
+}
+tasks.named('check') { dependsOn 'panelGeometryTest' }
