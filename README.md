@@ -4,7 +4,7 @@
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.7.0-dev — experimental
+## 0.7.1-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -15,7 +15,7 @@ Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como
 - Ender Dragon: a aproximação laranja da 0.6.0 foi rejeitada após comparação visual. No singleplayer, mira, flechas e ataques por raio usam uma instância separada do modelo vanilla, avaliada com histórico de voo e dados do tick da entidade no próprio mundo. O servidor integrado não usa geometria capturada da renderização cliente. Em servidor dedicado/remoto, os alvos vanilla permanecem como fallback. F3+B padrão: ciano = volumes da avaliação de combate local por tick, quando disponíveis. Se o avaliador não estiver ativo, mantém a visualização vanilla e a captura interpolada ciano, quando disponível.
 - Servidor e projéteis: perfis aproximados de Creeper, zumbi, husk, esqueleto, stray, bogged, porco, vaca, coguvaca, ovelha, galinha em terra e Enderman adultos; demais estados/mobs usam AABB. Nenhuma geometria enviada pelo cliente é aceita como autoridade.
 - Asas do Ender Dragon: membranas planas recortadas pela máscara alfa vanilla e UVs reais dos quads, no mesmo extrator usado para F3+B e combate local. Sem alteração do servidor dedicado. Desative com `-Dhtc.dragonWingAlpha=false` se necessário.
-- Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Faces internas texturizadas geradas nos modelos vanilla a partir das transições sólido/vazio, sem modificar PNGs. Resource packs podem sobrepor os modelos gerados. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
+- Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Faces internas texturizadas derivadas das transições sólido/vazio; agora os modelos são inseridos diretamente antes do bake, com cuboides de espessura positiva e apenas a face interna. O modelo folha original é preservado se seu JSON divergir do vanilla. Desative apenas o visual com `-Dhtc.panelInteriorRendering=false`. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
 - Ainda faltam colisão física de mobs, validação integral de ataques no servidor, sincronização exata da geometria no servidor, armaduras/camadas, fidelidade integral de combate e colisão física articulada do Ender Dragon, demais renderizadores especiais, demais entidades e formato físico da flecha.
 
 **Não é uma release estável.** O usuário confirmou vários blocos no Fabric; o portão corrigido foi confirmado pelo usuário e não foi alterado nesta versão; o usuário também confirmou a geometria visual de panda, golem de ferro, porco, galinha, vaca, ovelha, cabra, zumbi, esqueleto e variantes, aldeão, vex, allay e Wither (com ressalvas de revestimento de cabeça nos humanoides). A correção de cabeças e a captura visual do dragão foram confirmadas pelo usuário. A aproximação de combate da 0.6.0 apresentou desalinhamento na comparação visual; a avaliação do modelo no servidor integrado da 0.6.1 ainda precisa de validação. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
@@ -23,6 +23,8 @@ Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como
 Desativação individual em ambos os lados: `-Dhtc.preciseWalls=false`, `-Dhtc.preciseGates=false`, `-Dhtc.preciseArrows=false`, `-Dhtc.preciseCreeper=false`. A última opção restaura apenas a caixa única do Creeper; desativar flechas restaura o fluxo completo vanilla.
 
 Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em ambos os lados; para restaurar o diagnóstico vanilla junto à captura visual, `-Dhtc.debugDragonVanilla=true`; nesse modo, `-Dhtc.debugDragonCombat=true` mostra a avaliação por tick em laranja. No modo padrão, `-Dhtc.debugDragonRendered=true` mostra o modelo interpolado em laranja. Para desativar apenas a captura do modelo cliente: `-Dhtc.renderedMobGeometry=false`. Para desativar os volumes de mobs: `-Dhtc.preciseMobs=false` em ambos os lados. Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
+
+Validação relatada da 0.7.0: hitbox do dragão funcional; faces internas dos painéis ainda não apareciam. A correção visual da 0.7.1 precisa de teste no jogo.
 
 ## Desenvolvimento
 

@@ -3,6 +3,7 @@ import groovy.json.JsonOutput
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import java.util.zip.ZipFile
+import java.security.MessageDigest
 
 // Geração offline a partir dos assets vanilla. Nenhuma classe gráfica do jogo no servidor.
 class HtcPanelCompiler {
@@ -125,7 +126,7 @@ class HtcPanelCompiler {
     }
     /** Faces internas em coordenadas do modelo ANTES da rotação do blockstate.
      * Cada face aponta do sólido para o vazio, com UV dentro de um texel opaco adjacente.
-     * Elementos de espessura zero emitem apenas a face explicitamente declarada.
+     * Cuboides de um texel de largura dentro do sólido emitem só a face voltada ao vazio.
      */
     static List interior(boolean[][] mask,List<Integer> lo,List<Integer> hi,int a,int b,
                          String frontFace,Map f,BufferedImage front,String backFace,Map g,BufferedImage back) {
@@ -140,8 +141,6 @@ class HtcPanelCompiler {
                 from[a]=u;to[a]=u+1;from[b]=v;to[b]=v+1
                 int normal=d[0]!=0?a:b
                 boolean positive=d[0]+d[1]>0
-                int plane=positive?to[normal]:from[normal]
-                from[normal]=plane;to[normal]=plane
                 String dir=positive?positives[normal]:negatives[normal]
                 List<Double> sample=[8d,8d,8d]
                 sample[a]=u+0.5d;sample[b]=v+0.5d
@@ -276,18 +275,28 @@ tasks.register('generatePanelGeometry') {
         if(result.rows.isEmpty()) throw new GradleException('HTC: nenhum painel com recortes gerado. Verifique os assets e a compatibilidade do compilador: '+result.unsupported)
         // Remove recursos antigos quando um modelo deixa de ser elegível.
         File generated=outputDir.get().asFile
-        project.delete(new File(generated,'assets'))
+        project.delete(new File(generated,'assets'),new File(generated,'htc/panel-models'))
         File output=outputDir.get().file('htc/panel-shapes.txt').asFile
         output.parentFile.mkdirs()
         output.setText('# HTC panel geometry v1; Minecraft '+mcVersion+'\n'+
             result.rows.collect{k,v->k+'|'+v}.join('\n')+'\n','UTF-8')
-        // Mesmos modelos de origem, mesmas texturas e blockstates. Só acrescenta as paredes do recorte.
-        // Resource packs de prioridade superior ainda podem substituir estes modelos.
-        result.renderModels.each { path, model ->
-            File target=new File(generated,path)
-            target.parentFile.mkdirs()
-            target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(model))+'\n','UTF-8')
+        // Namespace privado, para não depender da ordem dos resource packs.
+        // O hook do ModelManager aplica os modelos antes do bake.
+        def manifest=[]
+        new ZipFile(source).withCloseable { zip ->
+            result.renderModels.each { path, model ->
+                String id='minecraft:'+path.substring('assets/minecraft/models/'.length(),path.length()-5)
+                String relative='htc/panel-models/'+id.substring('minecraft:'.length())+'.json'
+                File target=new File(generated,relative)
+                target.parentFile.mkdirs()
+                target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(model))+'\n','UTF-8')
+                byte[] raw=zip.getInputStream(zip.getEntry(path)).withCloseable{it.bytes}
+                String digest=MessageDigest.getInstance('SHA-256').digest(raw).encodeHex().toString()
+                manifest.add(id+'|'+relative+'|'+digest)
+            }
         }
+        outputDir.get().file('htc/panel-model-index.txt').asFile.setText(
+            '# HTC panel models v2\n'+manifest.join('\n')+'\n','UTF-8')
         new ZipFile(source).withCloseable { zip ->
             def entry=zip.getEntry('assets/minecraft/textures/entity/enderdragon/dragon.png')
             File alpha=new File(generated,'htc/dragon-alpha.txt')
@@ -326,7 +335,14 @@ tasks.register('panelGeometryTest') {
         def boxes=HtcPanelCompiler.rectangles(mask,[0,0,0],[3,16,16],0,1,2)
         def walls=HtcPanelCompiler.interior(mask,[0,0,0],[3,16,16],1,2,'west',[texture:'#a'],img,'east',[texture:'#a'],img)
         assert walls.size()==32
-        assert walls.every{w->(0..2).count{i->w.from[i]==w.to[i]}==1 && w.faces.size()==1 && w.from[0]==0 && w.to[0]==3}
+        assert walls.every{w->(0..2).every{i->w.from[i]<w.to[i]} && w.faces.size()==1 && w.from[0]==0 && w.to[0]==3}
+        // Cada face deve apontar para um pixel vazio; nenhum cuboide entra no recorte.
+        def dirs=[down:[-1,0],up:[1,0],north:[0,-1],south:[0,1]]
+        assert walls.every{w->
+            def d=dirs[w.faces.keySet().first()]
+            int u=w.from[1],v=w.from[2]
+            mask[v][u] && !mask[v+d[1]][u+d[0]]
+        }
         assert boxes.size()==4
         assert boxes.sum{(it[3]-it[0])*(it[4]-it[1])*(it[5]-it[2])}==3*(256-64)
         for(int y=0;y<16;y++) for(int z=0;z<16;z++) {

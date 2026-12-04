@@ -18,6 +18,7 @@
     "client.ModelPartAccessor",
     "client.EntityRendererStateMixin",
     "client.LivingEntityModelCaptureMixin",
-    "client.EnderDragonModelCaptureMixin"
+    "client.EnderDragonModelCaptureMixin",
+    "client.PanelModelManagerMixin"
   ]
 }
