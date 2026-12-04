@@ -21,7 +21,7 @@ public final class ArticulatedGeometryTest {
             }
         for(Model model:Model.values()) {
             var parts=MobGeometry.parts(model,REST);
-            check(parts.size()==(switch(model){case PIG->7;case COW,CHICKEN->8;default->6;}),"número de partes");
+            check(parts.size()==(switch(model){case PIG->7;case COW->10;case CHICKEN->8;default->6;}),"número de partes");
             for(Part part:parts) {
                 Point pivot=part.pivot(), min=part.min(),max=part.max();
                 Point mid=new Point((pivot.x()+(min.x()+max.x())/2)/16,

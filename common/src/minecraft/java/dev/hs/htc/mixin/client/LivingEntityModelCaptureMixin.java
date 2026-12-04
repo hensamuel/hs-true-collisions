@@ -24,7 +24,7 @@ abstract class LivingEntityModelCaptureMixin {
     @Unique private static boolean htc$failed;
     @Inject(method="submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",at=@At("HEAD"))
     private void htc$begin(LivingEntityRenderState state,PoseStack stack,SubmitNodeCollector collector,CameraRenderState camera,CallbackInfo ci) {
-        htc$base=RenderedMobGeometry.ENABLED&&!htc$failed?new Matrix4f(stack.last().pose()):null;
+        htc$base=RenderedMobGeometry.ENABLED&&!htc$failed&&state.distanceToCameraSq<=4096?new Matrix4f(stack.last().pose()):null;
     }
     @Inject(method="submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
         at=@At(value="INVOKE",target="Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;isBodyVisible(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;)Z"))

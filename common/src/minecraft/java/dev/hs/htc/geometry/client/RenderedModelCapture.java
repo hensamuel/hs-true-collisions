@@ -26,7 +26,7 @@ public final class RenderedModelCapture {
     private static final Map<EntityRenderState,WeakReference<Entity>> OWNERS=new WeakHashMap<>();
     private static final int MAX_VOLUMES=256;
     public static synchronized void associate(EntityRenderState state,Entity entity) {
-        if(RenderedMobGeometry.ENABLED && entity instanceof Mob && entity.level().isClientSide())
+        if(RenderedMobGeometry.ENABLED && entity instanceof Mob && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
             OWNERS.put(state,new WeakReference<>(entity));
     }
     private static synchronized Entity owner(EntityRenderState state) {

@@ -87,30 +87,34 @@ public final class MobGeometry {
             }
             case COW,SHEEP -> {
                 boolean cow=model==Model.COW;
-                int leg=cow?12:12;
+                int leg=12;
                 p.add(part("cabeca",0,cow?20:18,cow?8:8,-4,-4,0,4,4,6,head,pose.headPitch));
-                p.add(part("tronco",0,0,0,cow?-6:-4,leg,-9,cow?6:4,leg+10,9,0,0));
-                if(cow) for(int s:new int[]{-1,1})
-                    p.add(part("chifre_"+s,0,20,8,s<0?-5:4,3,1,s<0?-4:5,6,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,cow?-6:-4,leg,cow?-10:-9,cow?6:4,leg+10,cow?8:9,0,0));
+                if(cow) {
+                    p.add(part("focinho",0,20,8,-3,-4,6,3,-1,7,head,pose.headPitch));
+                    p.add(part("ubere",0,0,0,-2,11,-10,2,12,-4,0,0));
+                    for(int s:new int[]{-1,1})
+                        p.add(part("chifre_"+s,0,20,8,s<0?-5:4,2,4,s<0?-4:5,5,5,head,pose.headPitch));
+                }
                 for(int x:new int[]{-4,4}) for(int z:new int[]{-7,5})
                     p.add(part("pata_"+x+"_"+z,x,leg,z,-2,-leg,-2,2,0,2,0,stride*1.4*(x*z>0?1:-1)));
             }
             case CHICKEN -> {
-                p.add(part("cabeca",0,9,4,-2,0,0,2,6,3,head,pose.headPitch));
-                p.add(part("bico",0,9,4,-2,0,3,2,2,5,head,pose.headPitch));
-                p.add(part("barbela",0,9,4,-1,-2,2,1,0,4,head,pose.headPitch));
-                p.add(part("tronco",0,0,0,-3,5,-4,3,13,4,0,0));
+                p.add(part("cabeca",0,9,4,-2,0,-1,2,6,2,head,pose.headPitch));
+                p.add(part("bico",0,9,4,-2,2,2,2,4,4,head,pose.headPitch));
+                p.add(part("barbela",0,9,4,-1,0,1,1,2,3,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-3,5,-4,3,11,4,0,0));
                 for(int s:new int[]{-1,1}) {
-                    p.add(part("asa_"+s,s*3,11,0,s<0?-1:0,-4,-3,s<0?0:1,0,3,0,0));
-                    p.add(part("perna_"+s,s*2,5,0,-1,-5,-1,1,0,2,0,s*stride));
+                    p.add(part("asa_"+s,s*4,11,0,s<0?0:-1,-4,-3,s<0?1:0,0,3,0,0));
+                    p.add(part("perna_"+s,s<0?-2:1,5,-1,-1,-5,0,2,0,3,0,s*stride));
                 }
             }
             case ENDERMAN -> {
-                p.add(part("cabeca",0,42,0,-4,0,-4,4,8,4,head,pose.headPitch));
-                p.add(part("tronco",0,0,0,-4,30,-2,4,42,2,0,0));
+                p.add(part("cabeca",0,37,0,-4,0,-4,4,8,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-4,26,-2,4,38,2,0,0));
                 for(int s:new int[]{-1,1}) {
-                    p.add(part("braco_"+s,s*5,40,0,-1,-28,-1,1,2,1,0,-s*stride*.5));
-                    p.add(part("perna_"+s,s*2,30,0,-1,-30,-1,1,0,1,0,s*stride*.5));
+                    p.add(part("braco_"+s,s*5,36,0,-1,-28,-1,1,2,1,0,Math.max(-.4,Math.min(.4,-s*stride*.5))));
+                    p.add(part("perna_"+s,s*2,29,0,-1,-30,-1,1,0,1,0,Math.max(-.4,Math.min(.4,s*stride*.5))));
                 }
             }
         }
