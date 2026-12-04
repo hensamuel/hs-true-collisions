@@ -1,6 +1,7 @@
 package dev.hs.htc.mixin.client;
 
 import dev.hs.htc.geometry.MobHitboxes;
+import dev.hs.htc.geometry.DragonHitboxes;
 import dev.hs.htc.geometry.RenderedMobGeometry;
 import dev.hs.htc.geometry.MobGeometry;
 import net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer;
@@ -27,6 +28,12 @@ abstract class EntityHitboxDebugRendererMixin {
             // Ciano identifica o modelo do dragão, distinto das caixas reais de dano vanilla.
             int modelColor=entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon?0xff00ffff:0xffffffff;
             for(var volume:rendered) last=htc$edges(volume.corners(anchor),Vec3.ZERO,modelColor);
+            if(entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon
+                && Boolean.parseBoolean(System.getProperty("htc.debugDragonCombat","true"))) {
+                var combat=DragonHitboxes.snapshot(dragon,false);
+                if(combat!=null) for(var part:combat.shapes())
+                    htc$edges(part.volume().corners(new MobGeometry.Point(0,0,0)),Vec3.ZERO,0xffffaa00);
+            }
             return last==null?Gizmos.cuboid(vanilla,style):last;
         }
         var snapshot=MobHitboxes.snapshot(entity);

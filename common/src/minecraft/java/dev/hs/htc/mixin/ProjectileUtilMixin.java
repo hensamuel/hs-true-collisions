@@ -1,6 +1,7 @@
 package dev.hs.htc.mixin;
 
 import dev.hs.htc.geometry.MobHitboxes;
+import dev.hs.htc.geometry.DragonHitboxes;
 import dev.hs.htc.geometry.RenderedMobGeometry;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,10 +44,12 @@ abstract class ProjectileUtilMixin {
             Predicate<Entity> matching,double maxDistanceSquared,CallbackInfoReturnable<EntityHitResult> cir) {
         if(!MobHitboxes.ENABLED) return;
         var targets=source.level().getEntities(source,area.inflate(1.5),matching);
-        if(targets.stream().noneMatch(e->!RenderedMobGeometry.forPicking(e).isEmpty()||MobHitboxes.snapshot(e)!=null)) return;
+        var dragons=DragonHitboxes.candidates(source.level(),source,area,true);
+        if(dragons.isEmpty()&&targets.stream().noneMatch(e->!RenderedMobGeometry.forPicking(e).isEmpty()||MobHitboxes.snapshot(e)!=null)) return;
         EntityHitResult best=null;
         double nearest=maxDistanceSquared;
         for(Entity target:targets) {
+            if(DragonHitboxes.replaces(target,dragons)) continue;
             var rendered=RenderedMobGeometry.forPicking(target);
             var snapshot=rendered.isEmpty()?MobHitboxes.snapshot(target):null;
             Vec3 p;
@@ -79,6 +82,12 @@ abstract class ProjectileUtilMixin {
                 nearest=distance;
             }
         }
+        for(var dragon:dragons) {
+            var hit=DragonHitboxes.hit(dragon,from,to,matching,true);
+            if(hit==null) continue;
+            double d=from.distanceToSqr(hit.getLocation());
+            if(d<=maxDistanceSquared && (best==null||d<nearest)) {best=hit;nearest=d;}
+        }
         cir.setReturnValue(best);
     }
 
@@ -89,9 +98,11 @@ abstract class ProjectileUtilMixin {
             AABB area,Predicate<Entity> matching,float margin,
             CallbackInfoReturnable<EntityHitResult> cir) {
         if (!htc$arrow(source)) return;
+        var dragons=DragonHitboxes.candidates(level,source,area,false);
         EntityHitResult nearest=null;
         double best=Double.POSITIVE_INFINITY;
         for (Entity target:level.getEntities(source,area.inflate(0.5),matching)) {
+            if(DragonHitboxes.replaces(target,dragons)) continue;
             Vec3 p=htc$hit(target,from,to);
             if (p==null) continue;
             double distance=from.distanceToSqr(p);
@@ -99,6 +110,12 @@ abstract class ProjectileUtilMixin {
                 nearest=new EntityHitResult(target,p);
                 best=distance;
             }
+        }
+        for(var dragon:dragons) {
+            var hit=DragonHitboxes.hit(dragon,from,to,matching,false);
+            if(hit==null) continue;
+            double d=from.distanceToSqr(hit.getLocation());
+            if(d<best){nearest=hit;best=d;}
         }
         cir.setReturnValue(nearest);
     }
@@ -110,10 +127,15 @@ abstract class ProjectileUtilMixin {
             boolean includeFromEntity,boolean projectSurface,
             CallbackInfoReturnable<Collection<EntityHitResult>> cir) {
         if (!htc$arrow(source) || includeFromEntity || projectSurface) return;
+        var dragons=DragonHitboxes.candidates(level,source,area,false);
         var hits=new ArrayList<EntityHitResult>();
         for (Entity target:level.getEntities(source,area.inflate(0.5),matching)) {
             Vec3 p=htc$hit(target,from,to);
             if (p!=null) hits.add(new EntityHitResult(target,p));
+        }
+        for(var dragon:dragons) {
+            var hit=DragonHitboxes.hit(dragon,from,to,matching,false);
+            if(hit!=null) hits.add(hit);
         }
         hits.sort(java.util.Comparator.comparingDouble(h->from.distanceToSqr(h.getLocation())));
         cir.setReturnValue(hits);
@@ -127,15 +149,20 @@ abstract class ProjectileUtilMixin {
             CallbackInfoReturnable<Collection<EntityHitResult>> cir) {
         if(!MobHitboxes.ENABLED || (!(source instanceof Player) && !htc$arrow(source))) return;
         if(htc$arrow(source) && !includeFromEntity && !projectSurface) return;
+        var dragons=DragonHitboxes.candidates(level,source,area,false);
         var targets=level.getEntities(source,area.inflate(0.5),matching);
         var snapshots=new java.util.HashMap<Entity,MobHitboxes.Snapshot>();
         for(Entity target:targets) {
             var snapshot=MobHitboxes.snapshot(target);
             if(snapshot!=null) snapshots.put(target,snapshot);
         }
-        if(snapshots.isEmpty()) return;
+        if(snapshots.isEmpty()&&dragons.isEmpty()) return;
         var hits=new ArrayList<EntityHitResult>();
-        for(var hit:cir.getReturnValue()) if(!snapshots.containsKey(hit.getEntity())) hits.add(hit);
+        for(var hit:cir.getReturnValue()) if(!snapshots.containsKey(hit.getEntity())&&!DragonHitboxes.replaces(hit.getEntity(),dragons)) hits.add(hit);
+        for(var dragon:dragons) {
+            var hit=DragonHitboxes.hit(dragon,from,to,matching,includeFromEntity);
+            if(hit!=null) hits.add(hit);
+        }
         for(var entry:snapshots.entrySet()) {
             var hit=entry.getValue().hit(from,to);
             if(hit==null || (!includeFromEntity && hit.fraction()==0)) continue;

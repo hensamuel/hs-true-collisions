@@ -40,3 +40,10 @@ tasks.register('modelPartPolicyTest', JavaExec) {
     mainClass='dev.hs.htc.geometry.ModelPartPolicyTest'
 }
 tasks.named('check') { dependsOn modelPartPolicyTest }
+
+tasks.register('dragonCombatGeometryTest', JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.hs.htc.geometry.DragonCombatGeometryTest'
+}
+tasks.named('check') { dependsOn dragonCombatGeometryTest }
