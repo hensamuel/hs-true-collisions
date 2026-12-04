@@ -33,3 +33,10 @@ tasks.register('affineVolumeTest', JavaExec) {
     mainClass = 'dev.hs.htc.geometry.AffineVolumeTest'
 }
 tasks.named('check') { dependsOn affineVolumeTest }
+
+tasks.register('modelPartPolicyTest', JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.hs.htc.geometry.ModelPartPolicyTest'
+}
+tasks.named('check') { dependsOn modelPartPolicyTest }

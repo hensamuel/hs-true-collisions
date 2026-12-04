@@ -17,6 +17,7 @@
     "client.EntityHitboxDebugRendererMixin",
     "client.ModelPartAccessor",
     "client.EntityRendererStateMixin",
-    "client.LivingEntityModelCaptureMixin"
+    "client.LivingEntityModelCaptureMixin",
+    "client.EnderDragonModelCaptureMixin"
   ]
 }

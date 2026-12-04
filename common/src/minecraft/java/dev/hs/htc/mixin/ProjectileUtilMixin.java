@@ -43,11 +43,11 @@ abstract class ProjectileUtilMixin {
             Predicate<Entity> matching,double maxDistanceSquared,CallbackInfoReturnable<EntityHitResult> cir) {
         if(!MobHitboxes.ENABLED) return;
         var targets=source.level().getEntities(source,area.inflate(1.5),matching);
-        if(targets.stream().noneMatch(e->!RenderedMobGeometry.get(e).isEmpty()||MobHitboxes.snapshot(e)!=null)) return;
+        if(targets.stream().noneMatch(e->!RenderedMobGeometry.forPicking(e).isEmpty()||MobHitboxes.snapshot(e)!=null)) return;
         EntityHitResult best=null;
         double nearest=maxDistanceSquared;
         for(Entity target:targets) {
-            var rendered=RenderedMobGeometry.get(target);
+            var rendered=RenderedMobGeometry.forPicking(target);
             var snapshot=rendered.isEmpty()?MobHitboxes.snapshot(target):null;
             Vec3 p;
             boolean inside;

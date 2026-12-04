@@ -10,10 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.Model;
+import dev.hs.htc.geometry.ModelPartPolicy;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
@@ -26,13 +27,13 @@ public final class RenderedModelCapture {
     private static final Map<EntityRenderState,WeakReference<Entity>> OWNERS=new WeakHashMap<>();
     private static final int MAX_VOLUMES=256;
     public static synchronized void associate(EntityRenderState state,Entity entity) {
-        if(RenderedMobGeometry.ENABLED && entity instanceof Mob && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
+        if(RenderedMobGeometry.ENABLED && (entity instanceof Mob || entity instanceof EnderDragon) && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
             OWNERS.put(state,new WeakReference<>(entity));
     }
     private static synchronized Entity owner(EntityRenderState state) {
         var ref=OWNERS.get(state);return ref==null?null:ref.get();
     }
-    public static void capture(EntityModel<LivingEntityRenderState> model,LivingEntityRenderState state,
+    public static <S extends EntityRenderState> void capture(Model<S> model,S state,
                                Matrix4f base,PoseStack actual,Vec3 renderOffset) {
         Entity entity=owner(state);
         if(entity==null||base==null) return;
@@ -43,15 +44,15 @@ public final class RenderedModelCapture {
         local.last().pose().set(relative);
         model.setupAnim(state);
         var result=new ArrayList<AffineVolume>();
-        visit(model.root(),local,"root",result,RenderedMobGeometry.point(renderOffset),0);
+        visit(model.root(),local,"root",result,RenderedMobGeometry.point(renderOffset),0,entity instanceof EnderDragon);
         RenderedMobGeometry.put(entity,result.size()>=MAX_VOLUMES?List.of():result);
     }
     private static Point transform(Matrix4f matrix,float x,float y,float z) {
         Vector3f v=matrix.transformPosition(new Vector3f(x/16f,y/16f,z/16f));
         return new Point(v.x,v.y,v.z);
     }
-    private static void visit(ModelPart part,PoseStack stack,String path,List<AffineVolume> result,Point offset,int depth) {
-        if(!part.visible||depth>64||result.size()>=MAX_VOLUMES) return;
+    private static void visit(ModelPart part,PoseStack stack,String path,List<AffineVolume> result,Point offset,int depth,boolean dragon) {
+        if(!part.visible||depth>64||result.size()>=MAX_VOLUMES||ModelPartPolicy.decorativeHead(path)) return;
         stack.pushPose();
         try {
             part.translateAndRotate(stack);
@@ -66,7 +67,13 @@ public final class RenderedModelCapture {
                         x0=Math.min(x0,v.x());y0=Math.min(y0,v.y());z0=Math.min(z0,v.z());
                         x1=Math.max(x1,v.x());y1=Math.max(y1,v.y());z1=Math.max(z1,v.z());
                     }
-                    if(!(x1>x0&&y1>y0&&z1>z0)) continue; // superfícies planas não são volumes sólidos
+                    // Só a depuração visual do dragão representa membranas planas, sem alterar dano.
+                    if(dragon && path.toLowerCase(java.util.Locale.ROOT).contains("wing")) {
+                        if(x1==x0){x0-=.125f;x1+=.125f;}
+                        if(y1==y0){y0-=.125f;y1+=.125f;}
+                        if(z1==z0){z0-=.125f;z1+=.125f;}
+                    }
+                    if(!(x1>x0&&y1>y0&&z1>z0)) continue;
                     Matrix4f matrix=stack.last().pose();
                     Point o=transform(matrix,x0,y0,z0);
                     var volume=new AffineVolume(path+"#"+index++,o.plus(offset),
@@ -76,7 +83,7 @@ public final class RenderedModelCapture {
                 }
             }
             for(var child:data.htc$children().entrySet())
-                visit(child.getValue(),stack,path+"/"+child.getKey(),result,offset,depth+1);
+                visit(child.getValue(),stack,path+"/"+child.getKey(),result,offset,depth+1,dragon);
         } finally {stack.popPose();}
     }
 }

@@ -4,18 +4,20 @@
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.5.0-dev — experimental
+## 0.5.1-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
 - Muros vanilla: colisão física usa a forma de seleção, incluindo conexões e alturas.
 - Portões abertos e fechados: postes, folhas, barras e vãos, com 16 combinações de direção, abertura e encaixe no muro. Abertos têm colisão física vazia, igual ao vanilla, mas mantêm a seleção detalhada.
 - Captura experimental dos volumes do modelo base animado no cliente para mobs que usam LivingEntityRenderer, sem lista fixa: mira e F3+B utilizam os cubos visíveis, pivôs hierárquicos, rotação nos três eixos, escala e deformações reais. Inclui modelos de filhotes quando capturados. Cache local temporário; fallback para perfis anteriores.
+- Cabeças de humanoides: exclui a peça decorativa hat e seus descendentes (incluindo a aba do chapéu de aldeões), mantendo nariz e outras partes anatômicas.
+- Ender Dragon: captura experimental da geometria animada no F3+B em ciano; caixas multipartes vanilla de dano permanecem em verde. A captura não altera a mira ou a física do dragão.
 - Servidor e projéteis: perfis aproximados de Creeper, zumbi, husk, esqueleto, stray, bogged, porco, vaca, coguvaca, ovelha, galinha em terra e Enderman adultos; demais estados/mobs usam AABB. Nenhuma geometria enviada pelo cliente é aceita como autoridade.
 - Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Sem alterar texturas ou renderização. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
-- Ainda faltam colisão física de mobs, validação integral de ataques no servidor, sincronização exata da geometria no servidor, armaduras/camadas, renderizadores especiais (Ender Dragon, por exemplo), demais entidades e formato físico da flecha.
+- Ainda faltam colisão física de mobs, validação integral de ataques no servidor, sincronização exata da geometria no servidor, armaduras/camadas, combate e colisão física articulada do Ender Dragon, demais renderizadores especiais, demais entidades e formato físico da flecha.
 
-**Não é uma release estável.** O usuário confirmou vários blocos no Fabric; o portão corrigido foi confirmado pelo usuário e não foi alterado nesta versão; a captura de modelos e os novos perfis ainda precisam de validação. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
+**Não é uma release estável.** O usuário confirmou vários blocos no Fabric; o portão corrigido foi confirmado pelo usuário e não foi alterado nesta versão; o usuário também confirmou a geometria visual de panda, golem de ferro, porco, galinha, vaca, ovelha, cabra, zumbi, esqueleto e variantes, aldeão, vex, allay e Wither (com ressalvas de revestimento de cabeça nos humanoides). A correção de cabeças e captura do dragão ainda precisam de validação. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
 
 Desativação individual em ambos os lados: `-Dhtc.preciseWalls=false`, `-Dhtc.preciseGates=false`, `-Dhtc.preciseArrows=false`, `-Dhtc.preciseCreeper=false`. A última opção restaura apenas a caixa única do Creeper; desativar flechas restaura o fluxo completo vanilla.
 

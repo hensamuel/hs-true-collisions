@@ -26,6 +26,10 @@ public final class RenderedMobGeometry {
         if(sample==null||sample.owner().get()!=entity||System.nanoTime()-sample.time()>500_000_000L) return List.of();
         return sample.volumes();
     }
+    /** O dragão mantém os alvos multipartes vanilla; seu modelo é somente diagnóstico. */
+    public static List<AffineVolume> forPicking(Entity entity) {
+        return entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon?List.of():get(entity);
+    }
     public static Point point(Vec3 p){return new Point(p.x,p.y,p.z);}
     public static MobGeometry.Hit hit(Entity entity,List<AffineVolume> volumes,Vec3 from,Vec3 to) {
         Point anchor=point(entity.position());

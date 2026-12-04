@@ -24,7 +24,9 @@ abstract class EntityHitboxDebugRendererMixin {
         if(!rendered.isEmpty()) {
             var anchor=RenderedMobGeometry.point(entity.getPosition(partialTicks));
             GizmoProperties last=null;
-            for(var volume:rendered) last=htc$edges(volume.corners(anchor),Vec3.ZERO,0xffffffff);
+            // Ciano identifica o modelo do dragão, distinto das caixas reais de dano vanilla.
+            int modelColor=entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon?0xff00ffff:0xffffffff;
+            for(var volume:rendered) last=htc$edges(volume.corners(anchor),Vec3.ZERO,modelColor);
             return last==null?Gizmos.cuboid(vanilla,style):last;
         }
         var snapshot=MobHitboxes.snapshot(entity);
