@@ -2,7 +2,6 @@ package dev.hs.htc.mixin;
 
 import dev.hs.htc.geometry.GateGeometry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -22,10 +21,10 @@ abstract class FenceGateBlockMixin {
         Boolean.parseBoolean(System.getProperty("htc.preciseGates","true"));
     @Unique private static final VoxelShape[] HTC_GATE_SHAPES = htc$gateShapes();
     @Unique private static VoxelShape[] htc$gateShapes() {
-        var shapes=new VoxelShape[4];
-        for (int i=0;i<4;i++) {
+        var shapes=new VoxelShape[16];
+        for (int i=0;i<16;i++) {
             VoxelShape shape=Shapes.empty();
-            for (var b:GateGeometry.boxes((i&1)!=0,(i&2)!=0))
+            for (var b:GateGeometry.boxes(i&3,(i&4)!=0,(i&8)!=0))
                 shape=Shapes.or(shape,Shapes.box(b.minX()/16.0,b.minY()/16.0,b.minZ()/16.0,
                     b.maxX()/16.0,b.maxY()/16.0,b.maxZ()/16.0));
             shapes[i]=shape;
@@ -35,12 +34,16 @@ abstract class FenceGateBlockMixin {
     @Inject(method={"getCollisionShape","getShape"}, at=@At("HEAD"), cancellable=true)
     private void htc$gate(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        if (!HTC_GATES || state.getBlock().getClass()!=FenceGateBlock.class
-            || state.getValue(FenceGateBlock.OPEN)) return;
+        if (!HTC_GATES || state.getBlock().getClass()!=FenceGateBlock.class) return;
         var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (id==null || !id.toString().startsWith("minecraft:")) return;
-        int i=(state.getValue(FenceGateBlock.FACING).getAxis()==Direction.Axis.X?1:0)
-            | (state.getValue(FenceGateBlock.IN_WALL)?2:0);
+        int facing=switch(state.getValue(FenceGateBlock.FACING)) {
+            case SOUTH -> 0; case WEST -> 1; case NORTH -> 2; case EAST -> 3;
+            default -> -1;
+        };
+        if(facing<0) return;
+        int i=facing | (state.getValue(FenceGateBlock.IN_WALL)?4:0)
+            | (state.getValue(FenceGateBlock.OPEN)?8:0);
         cir.setReturnValue(HTC_GATE_SHAPES[i]);
     }
 }

@@ -1,0 +1,92 @@
+package dev.hs.htc.geometry;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Núcleo de hitboxes articuladas. Coordenadas em pixels, eixo Y para cima,
+ *  frente +Z. Nenhuma dependência de renderização ou do Minecraft.
+ */
+public final class MobGeometry {
+    private MobGeometry() {}
+    public enum Model { CREEPER, ZOMBIE, SKELETON, PIG }
+    public record Point(double x,double y,double z) {
+        public Point minus(Point p){return new Point(x-p.x,y-p.y,z-p.z);}
+        public Point times(double s){return new Point(x*s,y*s,z*s);}
+        public Point yaw(double a){double c=Math.cos(a),s=Math.sin(a);return new Point(c*x-s*z,y,s*x+c*z);}
+        public Point pitch(double a){double c=Math.cos(a),s=Math.sin(a);return new Point(x,c*y-s*z,s*y+c*z);}
+    }
+    public record Pose(double bodyYaw,double headYaw,double headPitch,double phase,
+                       double speed,boolean aggressive) {}
+    /** Volume local ao pivô: yaw global relativo ao corpo, pitch local. */
+    public record Part(String name,Point pivot,Point min,Point max,double yaw,double pitch) {
+        double intersect(Point from,Point to) {
+            Point a=from.minus(pivot).yaw(-yaw).pitch(-pitch);
+            Point b=to.minus(pivot).yaw(-yaw).pitch(-pitch);
+            double[] p={a.x,a.y,a.z},d={b.x-a.x,b.y-a.y,b.z-a.z};
+            double[] low={min.x,min.y,min.z},high={max.x,max.y,max.z};
+            double enter=0,exit=1;
+            for(int i=0;i<3;i++) {
+                if(Math.abs(d[i])<1e-12) {
+                    if(p[i]<low[i] || p[i]>high[i]) return Double.POSITIVE_INFINITY;
+                } else {
+                    double x=(low[i]-p[i])/d[i],y=(high[i]-p[i])/d[i];
+                    enter=Math.max(enter,Math.min(x,y));exit=Math.min(exit,Math.max(x,y));
+                    if(enter>exit) return Double.POSITIVE_INFINITY;
+                }
+            }
+            return enter;
+        }
+    }
+    public record Hit(String part,double fraction) {}
+    private static Part part(String name,double x,double y,double z,
+            double x0,double y0,double z0,double x1,double y1,double z1,double yaw,double pitch) {
+        return new Part(name,new Point(x,y,z),new Point(x0,y0,z0),new Point(x1,y1,z1),yaw,pitch);
+    }
+    public static List<Part> parts(Model model,Pose pose) {
+        var p=new ArrayList<Part>(7);
+        double head=pose.headYaw-pose.bodyYaw;
+        double stride=Math.cos(pose.phase*0.6662)*Math.max(0,Math.min(1,pose.speed));
+        switch(model) {
+            case CREEPER -> {
+                p.add(part("cabeca",0,18,0,-4,0,-4,4,8,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-4,6,-2,4,18,2,0,0));
+                for(int x:new int[]{-2,2}) for(int z:new int[]{-4,4})
+                    p.add(part("pata_"+x+"_"+z,x,6,z,-2,-6,-2,2,0,2,0,
+                        stride*1.4*(x*z>0?1:-1)));
+            }
+            case ZOMBIE,SKELETON -> {
+                boolean thin=model==Model.SKELETON;
+                double arm=thin?1:2, leg=thin?1:2;
+                p.add(part("cabeca",0,24,0,-4,0,-4,4,8,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-4,12,-2,4,24,2,0,0));
+                for(int s:new int[]{-1,1}) {
+                    double pitch=pose.aggressive && !thin ? -Math.PI/2 : -s*stride;
+                    p.add(part("braco_"+s,s*5,22,0,s<0?-2*arm+1:-1,-10,-arm,
+                        s<0?1:2*arm-1,2,arm,0,pitch));
+                    p.add(part("perna_"+s,s*1.9,12,0,-leg,-12,-leg,leg,0,leg,0,s*stride*1.4));
+                }
+            }
+            case PIG -> {
+                p.add(part("cabeca",0,12,6,-4,-4,0,4,4,8,head,pose.headPitch));
+                p.add(part("focinho",0,12,6,-2,-3,8,2,0,9,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-5,5,-8,5,13,8,0,0));
+                for(int x:new int[]{-3,3}) for(int z:new int[]{-5,7})
+                    p.add(part("pata_"+x+"_"+z,x,6,z,-2,-6,-2,2,0,2,0,
+                        stride*1.4*(x*z>0?1:-1)));
+            }
+        }
+        return List.copyOf(p);
+    }
+    /** Interseção do segmento limitado à trajetória real, não de um raio infinito. */
+    public static Hit hit(Model model,Pose pose,Point from,Point to,Point feet,double scale) {
+        if(!(scale>0) || !Double.isFinite(scale)) return null;
+        Point a=from.minus(feet).times(16/scale).yaw(-pose.bodyYaw);
+        Point b=to.minus(feet).times(16/scale).yaw(-pose.bodyYaw);
+        Hit best=null;
+        for(Part part:parts(model,pose)) {
+            double f=part.intersect(a,b);
+            if(Double.isFinite(f)&&(best==null||f<best.fraction)) best=new Hit(part.name,f);
+        }
+        return best;
+    }
+}

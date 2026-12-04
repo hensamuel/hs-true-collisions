@@ -1,11 +1,13 @@
 package dev.hs.htc.mixin;
 
-import dev.hs.htc.geometry.CreeperGeometry;
+import dev.hs.htc.geometry.MobGeometry;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
@@ -26,6 +28,9 @@ abstract class ProjectileUtilMixin {
     @Unique private static final boolean HTC_CREEPER =
         Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"));
 
+    @Unique private static final boolean HTC_MOBS =
+        Boolean.parseBoolean(System.getProperty("htc.preciseMobs","true"));
+
     @Unique private static boolean htc$arrow(Entity entity) {
         if (!HTC_ARROWS) return false;
         var id=BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
@@ -33,22 +38,35 @@ abstract class ProjectileUtilMixin {
             || id.toString().equals("minecraft:spectral_arrow"));
     }
 
-    @Unique private static CreeperGeometry.Point htc$point(Vec3 p) {
-        return new CreeperGeometry.Point(p.x,p.y,p.z);
+    @Unique private static MobGeometry.Point htc$point(Vec3 p) {
+        return new MobGeometry.Point(p.x,p.y,p.z);
+    }
+
+    @Unique private static MobGeometry.Model htc$model(Entity entity) {
+        if (!HTC_MOBS || !(entity instanceof Mob mob) || !mob.isAlive() || mob.isBaby()
+                || mob.isPassenger() || mob.getPose()!=Pose.STANDING) return null;
+        var id=BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if (id==null) return null;
+        return switch(id.toString()) {
+            case "minecraft:creeper" -> HTC_CREEPER && entity instanceof Creeper c
+                && c.getSwelling(1.0F)<=0.0F ? MobGeometry.Model.CREEPER : null;
+            case "minecraft:zombie", "minecraft:husk" -> MobGeometry.Model.ZOMBIE;
+            case "minecraft:skeleton", "minecraft:stray", "minecraft:bogged" ->
+                mob.isAggressive() ? null : MobGeometry.Model.SKELETON;
+            case "minecraft:pig" -> MobGeometry.Model.PIG;
+            default -> null;
+        };
     }
 
     @Unique private static Vec3 htc$hit(Entity entity,Vec3 from,Vec3 to) {
-        if (HTC_CREEPER && entity.getClass()==Creeper.class) {
-            Creeper c=(Creeper)entity;
-            // A animação das pernas e a dilatação ainda não são reproduzidas.
-            // Preservar a forma vanilla nesses estados evita buracos artificiais.
-            if (c.isAlive() && c.getDeltaMovement().horizontalDistanceSqr()<0.0001
-                    && c.getSwelling(1.0F)<=0.0F) {
-                double t=CreeperGeometry.hit(htc$point(from),htc$point(to),
-                    htc$point(c.position()),c.getScale(),Math.toRadians(c.yBodyRot),
-                    Math.toRadians(c.getYHeadRot()),Math.toRadians(c.getXRot()));
-                return Double.isFinite(t)?from.add(to.subtract(from).scale(t)):null;
-            }
+        var model=htc$model(entity);
+        if(model!=null && entity instanceof Mob mob) {
+            var pose=new MobGeometry.Pose(Math.toRadians(mob.yBodyRot),
+                Math.toRadians(mob.getYHeadRot()),Math.toRadians(mob.getXRot()),
+                mob.walkAnimation.position(),mob.walkAnimation.speed(),mob.isAggressive());
+            var hit=MobGeometry.hit(model,pose,htc$point(from),htc$point(to),
+                htc$point(mob.position()),mob.getScale());
+            return hit==null ? null : from.add(to.subtract(from).scale(hit.fraction()));
         }
         return entity.getBoundingBox().clip(from,to).orElse(null);
     }
@@ -62,7 +80,7 @@ abstract class ProjectileUtilMixin {
         if (!htc$arrow(source)) return;
         EntityHitResult nearest=null;
         double best=Double.POSITIVE_INFINITY;
-        for (Entity target:level.getEntities(source,area,matching)) {
+        for (Entity target:level.getEntities(source,area.inflate(0.5),matching)) {
             Vec3 p=htc$hit(target,from,to);
             if (p==null) continue;
             double distance=from.distanceToSqr(p);
@@ -82,7 +100,7 @@ abstract class ProjectileUtilMixin {
             CallbackInfoReturnable<Collection<EntityHitResult>> cir) {
         if (!htc$arrow(source) || includeFromEntity || projectSurface) return;
         var hits=new ArrayList<EntityHitResult>();
-        for (Entity target:level.getEntities(source,area,matching)) {
+        for (Entity target:level.getEntities(source,area.inflate(0.5),matching)) {
             Vec3 p=htc$hit(target,from,to);
             if (p!=null) hits.add(new EntityHitResult(target,p));
         }

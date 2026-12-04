@@ -4,21 +4,21 @@
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.3.0-dev — experimental
+## 0.4.0-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
 - Muros vanilla: colisão física usa a forma de seleção, incluindo conexões e alturas.
-- Portões fechados: postes, barras e vãos, com rotação e estado em muro. Portões abertos mantêm o comportamento original.
-- Flechas normais e espectrais: impacto contra entidades sem margem artificial; Creeper em repouso recebe seis volumes rotacionados para a detecção de impactos, inclusive perfuração. Não altera a caixa física ou o F3+B.
+- Portões abertos e fechados: postes, folhas, barras e vãos, com 16 combinações de direção, abertura e encaixe no muro.
+- Flechas normais e espectrais: impactos contra volumes orientados do Creeper, zumbi, husk, esqueleto, stray, bogged e porco adultos, com rotação de cabeça, escala e articulação experimental de caminhada. Perfuração usa a mesma geometria; estados não suportados retornam à AABB.
 - Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Sem alterar texturas ou renderização. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
-- Demais entidades, animação de pernas, tamanho físico da flecha, seleção de mobs e modelos de resource packs ainda não implementados.
+- Ainda faltam colisão física de mobs, seleção/ataques corpo a corpo, F3+B articulado, poses especiais, armaduras, animações exatas, Ender Dragon, demais entidades e formato físico da flecha.
 
-**Não é uma release estável.** O usuário confirmou a cerca no Fabric; as novas funções e os demais loaders ainda precisam de validação. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
+**Não é uma release estável.** O usuário confirmou vários blocos no Fabric; os portões abertos e as hitboxes articuladas novas ainda precisam de validação no jogo. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
 
 Desativação individual em ambos os lados: `-Dhtc.preciseWalls=false`, `-Dhtc.preciseGates=false`, `-Dhtc.preciseArrows=false`, `-Dhtc.preciseCreeper=false`. A última opção restaura apenas a caixa única do Creeper; desativar flechas restaura o fluxo completo vanilla.
 
-Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
+Para desativar os volumes de mobs: `-Dhtc.preciseMobs=false` em ambos os lados. Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
 
 ## Desenvolvimento
 
