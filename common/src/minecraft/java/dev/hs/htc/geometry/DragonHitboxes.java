@@ -69,7 +69,7 @@ public final class DragonHitboxes {
     public static EntityHitResult hit(Snapshot snapshot,Vec3 from,Vec3 to,Predicate<Entity> matching,boolean includeInside) {
         EnderDragonPart[] parts=snapshot.dragon().getSubEntities();
         var hit=DragonCombatGeometry.nearest(snapshot.shapes(),point(from),point(to),includeInside,
-            i->i>=0&&i<parts.length&&matching.test(parts[i])&&(includeInside||!parts[i].isRemoved()));
+            i->i>=0&&i<parts.length&&!parts[i].isRemoved()&&matching.test(parts[i]));
         if(hit==null) return null;
         return new EntityHitResult(parts[hit.part()],from.add(to.subtract(from).scale(hit.fraction())));
     }

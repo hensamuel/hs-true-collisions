@@ -13,9 +13,9 @@ public final class DragonCombatGeometryTest {
             final int id=i;
             if(shapes.stream().noneMatch(s->s.part()==id)) throw new AssertionError("Parte ausente "+i);
         }
-        var head=DragonCombatGeometry.nearest(shapes,new Point(0,1,-9),new Point(0,1,-5),false,i->true);
+        var head=DragonCombatGeometry.nearest(shapes,new Point(0,1,-9),new Point(0,1,-5.8),false,i->true);
         if(head==null||head.part()!=0) throw new AssertionError("Cabeça");
-        if(DragonCombatGeometry.nearest(shapes,new Point(0,1,-9),new Point(0,1,-5),false,i->i!=0)!=null)
+        if(DragonCombatGeometry.nearest(shapes,new Point(0,1,-9),new Point(0,1,-5.8),false,i->i!=0)!=null)
             throw new AssertionError("Predicado");
         if(DragonCombatGeometry.nearest(shapes,new Point(0,8,-9),new Point(0,8,9),false,i->true)!=null)
             throw new AssertionError("Vão");

@@ -130,6 +130,7 @@ abstract class ProjectileUtilMixin {
         var dragons=DragonHitboxes.candidates(level,source,area,false);
         var hits=new ArrayList<EntityHitResult>();
         for (Entity target:level.getEntities(source,area.inflate(0.5),matching)) {
+            if(DragonHitboxes.replaces(target,dragons)) continue;
             Vec3 p=htc$hit(target,from,to);
             if (p!=null) hits.add(new EntityHitResult(target,p));
         }
