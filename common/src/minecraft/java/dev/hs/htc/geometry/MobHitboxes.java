@@ -26,6 +26,10 @@ public final class MobHitboxes {
             case "minecraft:skeleton", "minecraft:stray", "minecraft:bogged" ->
                 mob.isAggressive() ? null : MobGeometry.Model.SKELETON;
             case "minecraft:pig" -> MobGeometry.Model.PIG;
+            case "minecraft:cow", "minecraft:mooshroom" -> MobGeometry.Model.COW;
+            case "minecraft:sheep" -> MobGeometry.Model.SHEEP;
+            case "minecraft:chicken" -> mob.onGround()?MobGeometry.Model.CHICKEN:null;
+            case "minecraft:enderman" -> mob.isAggressive()?null:MobGeometry.Model.ENDERMAN;
             default -> null;
         };
     }

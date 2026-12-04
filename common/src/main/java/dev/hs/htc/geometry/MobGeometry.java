@@ -8,7 +8,7 @@ import java.util.List;
  */
 public final class MobGeometry {
     private MobGeometry() {}
-    public enum Model { CREEPER, ZOMBIE, SKELETON, PIG }
+    public enum Model { CREEPER, ZOMBIE, SKELETON, PIG, COW, SHEEP, CHICKEN, ENDERMAN }
     public record Point(double x,double y,double z) {
         public Point plus(Point p){return new Point(x+p.x,y+p.y,z+p.z);}
         public Point minus(Point p){return new Point(x-p.x,y-p.y,z-p.z);}
@@ -80,10 +80,38 @@ public final class MobGeometry {
             case PIG -> {
                 p.add(part("cabeca",0,12,6,-4,-4,0,4,4,8,head,pose.headPitch));
                 p.add(part("focinho",0,12,6,-2,-3,8,2,0,9,head,pose.headPitch));
-                p.add(part("tronco",0,0,0,-5,5,-8,5,13,8,0,0));
-                for(int x:new int[]{-3,3}) for(int z:new int[]{-5,7})
+                p.add(part("tronco",0,0,0,-5,6,-8,5,14,8,0,0));
+                for(int x:new int[]{-3,3}) for(int z:new int[]{-7,5})
                     p.add(part("pata_"+x+"_"+z,x,6,z,-2,-6,-2,2,0,2,0,
                         stride*1.4*(x*z>0?1:-1)));
+            }
+            case COW,SHEEP -> {
+                boolean cow=model==Model.COW;
+                int leg=cow?12:12;
+                p.add(part("cabeca",0,cow?20:18,cow?8:8,-4,-4,0,4,4,6,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,cow?-6:-4,leg,-9,cow?6:4,leg+10,9,0,0));
+                if(cow) for(int s:new int[]{-1,1})
+                    p.add(part("chifre_"+s,0,20,8,s<0?-5:4,3,1,s<0?-4:5,6,4,head,pose.headPitch));
+                for(int x:new int[]{-4,4}) for(int z:new int[]{-7,5})
+                    p.add(part("pata_"+x+"_"+z,x,leg,z,-2,-leg,-2,2,0,2,0,stride*1.4*(x*z>0?1:-1)));
+            }
+            case CHICKEN -> {
+                p.add(part("cabeca",0,9,4,-2,0,0,2,6,3,head,pose.headPitch));
+                p.add(part("bico",0,9,4,-2,0,3,2,2,5,head,pose.headPitch));
+                p.add(part("barbela",0,9,4,-1,-2,2,1,0,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-3,5,-4,3,13,4,0,0));
+                for(int s:new int[]{-1,1}) {
+                    p.add(part("asa_"+s,s*3,11,0,s<0?-1:0,-4,-3,s<0?0:1,0,3,0,0));
+                    p.add(part("perna_"+s,s*2,5,0,-1,-5,-1,1,0,2,0,s*stride));
+                }
+            }
+            case ENDERMAN -> {
+                p.add(part("cabeca",0,42,0,-4,0,-4,4,8,4,head,pose.headPitch));
+                p.add(part("tronco",0,0,0,-4,30,-2,4,42,2,0,0));
+                for(int s:new int[]{-1,1}) {
+                    p.add(part("braco_"+s,s*5,40,0,-1,-28,-1,1,2,1,0,-s*stride*.5));
+                    p.add(part("perna_"+s,s*2,30,0,-1,-30,-1,1,0,1,0,s*stride*.5));
+                }
             }
         }
         return List.copyOf(p);

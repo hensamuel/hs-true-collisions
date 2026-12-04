@@ -26,3 +26,10 @@ tasks.register('articulatedGeometryTest', JavaExec) {
     mainClass = 'dev.hs.htc.geometry.ArticulatedGeometryTest'
 }
 tasks.named('check') { dependsOn articulatedGeometryTest }
+
+tasks.register('affineVolumeTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.hs.htc.geometry.AffineVolumeTest'
+}
+tasks.named('check') { dependsOn affineVolumeTest }

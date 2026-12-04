@@ -1,6 +1,7 @@
 package dev.hs.htc.mixin;
 
 import dev.hs.htc.geometry.MobHitboxes;
+import dev.hs.htc.geometry.RenderedMobGeometry;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.function.Predicate;
@@ -41,16 +42,17 @@ abstract class ProjectileUtilMixin {
     private static void htc$pick(Entity source,Vec3 from,Vec3 to,AABB area,
             Predicate<Entity> matching,double maxDistanceSquared,CallbackInfoReturnable<EntityHitResult> cir) {
         if(!MobHitboxes.ENABLED) return;
-        var targets=source.level().getEntities(source,area.inflate(0.5),matching);
-        if(targets.stream().noneMatch(e->MobHitboxes.snapshot(e)!=null)) return;
+        var targets=source.level().getEntities(source,area.inflate(1.5),matching);
+        if(targets.stream().noneMatch(e->!RenderedMobGeometry.get(e).isEmpty()||MobHitboxes.snapshot(e)!=null)) return;
         EntityHitResult best=null;
         double nearest=maxDistanceSquared;
         for(Entity target:targets) {
-            var snapshot=MobHitboxes.snapshot(target);
+            var rendered=RenderedMobGeometry.get(target);
+            var snapshot=rendered.isEmpty()?MobHitboxes.snapshot(target):null;
             Vec3 p;
             boolean inside;
-            if(snapshot!=null) {
-                var hit=snapshot.hit(from,to);
+            if(!rendered.isEmpty()||snapshot!=null) {
+                var hit=rendered.isEmpty()?snapshot.hit(from,to):RenderedMobGeometry.hit(target,rendered,from,to);
                 if(hit==null) continue;
                 inside=hit.fraction()==0;
                 p=from.add(to.subtract(from).scale(hit.fraction()));
@@ -69,7 +71,7 @@ abstract class ProjectileUtilMixin {
                 continue;
             }
             double distance=from.distanceToSqr(p);
-            if(distance>=nearest && nearest!=0) continue;
+            if(distance>maxDistanceSquared || (distance>=nearest && nearest!=0)) continue;
             if(target.getRootVehicle()==source.getRootVehicle()) {
                 if(nearest==0) best=new EntityHitResult(target,p);
             } else {

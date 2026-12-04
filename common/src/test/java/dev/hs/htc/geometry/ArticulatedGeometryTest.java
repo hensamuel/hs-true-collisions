@@ -21,7 +21,7 @@ public final class ArticulatedGeometryTest {
             }
         for(Model model:Model.values()) {
             var parts=MobGeometry.parts(model,REST);
-            check(parts.size()==(model==Model.PIG?7:6),"número de partes");
+            check(parts.size()==(switch(model){case PIG->7;case COW,CHICKEN->8;default->6;}),"número de partes");
             for(Part part:parts) {
                 Point pivot=part.pivot(), min=part.min(),max=part.max();
                 Point mid=new Point((pivot.x()+(min.x()+max.x())/2)/16,
@@ -51,7 +51,7 @@ public final class ArticulatedGeometryTest {
             Point c=corners.get(0).plus(corners.get(7)).times(.5);
             check(MobGeometry.hitParts(java.util.List.of(part),pose,c,c,feet,1.3)!=null,"centro do volume desenhado");
         }
-        System.out.println("HTC: 16 estados de portão, seleção separada e 4 modelos articulados validados.");
+        System.out.println("HTC: 16 estados de portão, seleção separada e 8 modelos articulados validados.");
     }
     private static Hit hit(Model m,Pose p,Point a,Point b) {return MobGeometry.hit(m,p,a,b,ORIGIN,1);}
     private static boolean solid(int d,boolean wall,boolean open,int x,int y,int z) {

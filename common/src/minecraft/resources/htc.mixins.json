@@ -14,6 +14,9 @@
     "defaultRequire": 1
   },
   "client": [
-    "client.EntityHitboxDebugRendererMixin"
+    "client.EntityHitboxDebugRendererMixin",
+    "client.ModelPartAccessor",
+    "client.EntityRendererStateMixin",
+    "client.LivingEntityModelCaptureMixin"
   ]
 }

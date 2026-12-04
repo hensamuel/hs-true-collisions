@@ -1,6 +1,8 @@
 package dev.hs.htc.mixin.client;
 
 import dev.hs.htc.geometry.MobHitboxes;
+import dev.hs.htc.geometry.RenderedMobGeometry;
+import dev.hs.htc.geometry.MobGeometry;
 import net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer;
 import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
@@ -18,6 +20,13 @@ abstract class EntityHitboxDebugRendererMixin {
     @Redirect(method="showHitboxes",at=@At(value="INVOKE",
         target="Lnet/minecraft/gizmos/Gizmos;cuboid(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/gizmos/GizmoStyle;)Lnet/minecraft/gizmos/GizmoProperties;",ordinal=0))
     private GizmoProperties htc$drawParts(AABB vanilla,GizmoStyle style,Entity entity,float partialTicks,boolean server) {
+        var rendered=server?java.util.List.<dev.hs.htc.geometry.AffineVolume>of():RenderedMobGeometry.get(entity);
+        if(!rendered.isEmpty()) {
+            var anchor=RenderedMobGeometry.point(entity.getPosition(partialTicks));
+            GizmoProperties last=null;
+            for(var volume:rendered) last=htc$edges(volume.corners(anchor),Vec3.ZERO,0xffffffff);
+            return last==null?Gizmos.cuboid(vanilla,style):last;
+        }
         var snapshot=MobHitboxes.snapshot(entity);
         if(snapshot==null) return Gizmos.cuboid(vanilla,style);
         var offset=entity.getPosition(partialTicks).subtract(entity.position());
@@ -25,13 +34,19 @@ abstract class EntityHitboxDebugRendererMixin {
         GizmoProperties last=null;
         for(var part:snapshot.parts()) {
             var corners=part.corners(snapshot.pose(),snapshot.feet(),snapshot.scale());
-            for(int i=0;i<8;i++) for(int bit:new int[]{1,2,4}) {
-                if((i&bit)!=0) continue;
-                var a=corners.get(i);var b=corners.get(i|bit);
-                last=Gizmos.line(new Vec3(a.x(),a.y(),a.z()).add(offset),
-                    new Vec3(b.x(),b.y(),b.z()).add(offset),color);
-            }
+            last=htc$edges(corners,offset,color);
         }
         return last==null?Gizmos.cuboid(vanilla,style):last;
+    }
+    @org.spongepowered.asm.mixin.Unique
+    private static GizmoProperties htc$edges(java.util.List<MobGeometry.Point> corners,Vec3 offset,int color) {
+        GizmoProperties last=null;
+        for(int i=0;i<8;i++) for(int bit:new int[]{1,2,4}) {
+            if((i&bit)!=0) continue;
+            var a=corners.get(i);var b=corners.get(i|bit);
+            last=Gizmos.line(new Vec3(a.x(),a.y(),a.z()).add(offset),
+                new Vec3(b.x(),b.y(),b.z()).add(offset),color);
+        }
+        return last;
     }
 }
