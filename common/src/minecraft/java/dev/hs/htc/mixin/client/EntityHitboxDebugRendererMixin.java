@@ -1,0 +1,37 @@
+package dev.hs.htc.mixin.client;
+
+import dev.hs.htc.geometry.MobHitboxes;
+import net.minecraft.client.renderer.debug.EntityHitboxDebugRenderer;
+import net.minecraft.gizmos.GizmoProperties;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+/** Substitui somente o cubo principal do F3+B; os outros marcadores vanilla permanecem. */
+@Mixin(EntityHitboxDebugRenderer.class)
+abstract class EntityHitboxDebugRendererMixin {
+    @Redirect(method="showHitboxes",at=@At(value="INVOKE",
+        target="Lnet/minecraft/gizmos/Gizmos;cuboid(Lnet/minecraft/world/phys/AABB;Lnet/minecraft/gizmos/GizmoStyle;)Lnet/minecraft/gizmos/GizmoProperties;",ordinal=0))
+    private GizmoProperties htc$drawParts(AABB vanilla,GizmoStyle style,Entity entity,float partialTicks,boolean server) {
+        var snapshot=MobHitboxes.snapshot(entity);
+        if(snapshot==null) return Gizmos.cuboid(vanilla,style);
+        var offset=entity.getPosition(partialTicks).subtract(entity.position());
+        int color=server?0xff00ff00:0xffffffff;
+        GizmoProperties last=null;
+        for(var part:snapshot.parts()) {
+            var corners=part.corners(snapshot.pose(),snapshot.feet(),snapshot.scale());
+            for(int i=0;i<8;i++) for(int bit:new int[]{1,2,4}) {
+                if((i&bit)!=0) continue;
+                var a=corners.get(i);var b=corners.get(i|bit);
+                last=Gizmos.line(new Vec3(a.x(),a.y(),a.z()).add(offset),
+                    new Vec3(b.x(),b.y(),b.z()).add(offset),color);
+            }
+        }
+        return last==null?Gizmos.cuboid(vanilla,style):last;
+    }
+}

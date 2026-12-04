@@ -31,7 +31,19 @@ abstract class FenceGateBlockMixin {
         }
         return shapes;
     }
-    @Inject(method={"getCollisionShape","getShape"}, at=@At("HEAD"), cancellable=true)
+    @Inject(method="getCollisionShape", at=@At("HEAD"), cancellable=true)
+    private void htc$collision(BlockState state,BlockGetter level,BlockPos pos,
+            CollisionContext context,CallbackInfoReturnable<VoxelShape> cir) {
+        if (!HTC_GATES || state.getBlock().getClass()!=FenceGateBlock.class) return;
+        var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if(id==null || !id.toString().startsWith("minecraft:")) return;
+        if(state.getValue(FenceGateBlock.OPEN)) {
+            cir.setReturnValue(Shapes.empty());
+            return;
+        }
+        htc$gate(state,level,pos,context,cir);
+    }
+    @Inject(method="getShape", at=@At("HEAD"), cancellable=true)
     private void htc$gate(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
         if (!HTC_GATES || state.getBlock().getClass()!=FenceGateBlock.class) return;

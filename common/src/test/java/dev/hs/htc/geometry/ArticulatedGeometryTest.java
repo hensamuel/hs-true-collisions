@@ -11,6 +11,7 @@ public final class ArticulatedGeometryTest {
                 var boxes=GateGeometry.boxes(dir,wall,open);
                 check(boxes==GateGeometry.boxes(dir,wall,open),"cache");
                 check(boxes.size()==(open?8:5),"partes");
+                check(open?GateGeometry.collisionBoxes(dir,wall,true).isEmpty():GateGeometry.collisionBoxes(dir,wall,false)==boxes,"colisão independente da seleção");
                 check(boxes.stream().mapToInt(FenceGeometry.Box::maxY).max().orElseThrow()==(wall?13:16),"altura");
                 check(solid(dir,wall,open,8,wall?5:8,8)==!open,"passagem central");
                 if(open) {
@@ -41,7 +42,16 @@ public final class ArticulatedGeometryTest {
         Pose rotated=new Pose(Math.PI/2,Math.PI/2,0,0,0,false);
         check(hit(Model.PIG,rotated,new Point(-2,0.6,0),new Point(0,0.6,0)).part().equals("focinho"),"rotação");
         check(MobGeometry.hit(Model.ZOMBIE,REST,new Point(0,3.4,-2),new Point(0,3.4,2),ORIGIN,2)!=null,"escala");
-        System.out.println("HTC: 16 estados de portão e 4 modelos articulados validados.");
+        // Os vértices do F3+B devem coincidir com a transformação usada pelo impacto.
+        var pose=new Pose(.8,1.2,.3,1,.6,false);
+        var feet=new Point(3,4,5);
+        for(var part:MobGeometry.parts(Model.ZOMBIE,pose)) {
+            var corners=part.corners(pose,feet,1.3);
+            check(corners.size()==8,"oito vértices");
+            Point c=corners.get(0).plus(corners.get(7)).times(.5);
+            check(MobGeometry.hitParts(java.util.List.of(part),pose,c,c,feet,1.3)!=null,"centro do volume desenhado");
+        }
+        System.out.println("HTC: 16 estados de portão, seleção separada e 4 modelos articulados validados.");
     }
     private static Hit hit(Model m,Pose p,Point a,Point b) {return MobGeometry.hit(m,p,a,b,ORIGIN,1);}
     private static boolean solid(int d,boolean wall,boolean open,int x,int y,int z) {

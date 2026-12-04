@@ -10,6 +10,7 @@ public final class MobGeometry {
     private MobGeometry() {}
     public enum Model { CREEPER, ZOMBIE, SKELETON, PIG }
     public record Point(double x,double y,double z) {
+        public Point plus(Point p){return new Point(x+p.x,y+p.y,z+p.z);}
         public Point minus(Point p){return new Point(x-p.x,y-p.y,z-p.z);}
         public Point times(double s){return new Point(x*s,y*s,z*s);}
         public Point yaw(double a){double c=Math.cos(a),s=Math.sin(a);return new Point(c*x-s*z,y,s*x+c*z);}
@@ -19,7 +20,17 @@ public final class MobGeometry {
                        double speed,boolean aggressive) {}
     /** Volume local ao pivô: yaw global relativo ao corpo, pitch local. */
     public record Part(String name,Point pivot,Point min,Point max,double yaw,double pitch) {
-        double intersect(Point from,Point to) {
+        /** Oito vértices no mundo, na mesma transformação inversa usada pelo raycast. */
+        public List<Point> corners(Pose pose,Point feet,double scale) {
+            var corners=new ArrayList<Point>(8);
+            for(int i=0;i<8;i++) {
+                Point local=new Point((i&1)==0?min.x:max.x,(i&2)==0?min.y:max.y,(i&4)==0?min.z:max.z);
+                corners.add(local.pitch(pitch).yaw(yaw).plus(pivot).yaw(pose.bodyYaw)
+                    .times(scale/16).plus(feet));
+            }
+            return List.copyOf(corners);
+        }
+        public double intersect(Point from,Point to) {
             Point a=from.minus(pivot).yaw(-yaw).pitch(-pitch);
             Point b=to.minus(pivot).yaw(-yaw).pitch(-pitch);
             double[] p={a.x,a.y,a.z},d={b.x-a.x,b.y-a.y,b.z-a.z};
@@ -82,8 +93,16 @@ public final class MobGeometry {
         if(!(scale>0) || !Double.isFinite(scale)) return null;
         Point a=from.minus(feet).times(16/scale).yaw(-pose.bodyYaw);
         Point b=to.minus(feet).times(16/scale).yaw(-pose.bodyYaw);
+        return hitLocal(parts(model,pose),a,b);
+    }
+    public static Hit hitParts(List<Part> parts,Pose pose,Point from,Point to,Point feet,double scale) {
+        if(!(scale>0) || !Double.isFinite(scale)) return null;
+        return hitLocal(parts,from.minus(feet).times(16/scale).yaw(-pose.bodyYaw),
+            to.minus(feet).times(16/scale).yaw(-pose.bodyYaw));
+    }
+    private static Hit hitLocal(List<Part> parts,Point a,Point b) {
         Hit best=null;
-        for(Part part:parts(model,pose)) {
+        for(Part part:parts) {
             double f=part.intersect(a,b);
             if(Double.isFinite(f)&&(best==null||f<best.fraction)) best=new Hit(part.name,f);
         }

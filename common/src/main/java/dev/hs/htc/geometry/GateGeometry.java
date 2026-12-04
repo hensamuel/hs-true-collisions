@@ -40,6 +40,11 @@ public final class GateGeometry {
         if(facing<0 || facing>3) throw new IllegalArgumentException("Direção inválida");
         return CACHE.get(facing|(inWall?4:0)|(open?8:0));
     }
+    /** Colisão de movimento independente da seleção. Portão aberto não ocupa espaço físico. */
+    public static List<FenceGeometry.Box> collisionBoxes(int facing,boolean inWall,boolean open) {
+        var outline=boxes(facing,inWall,open);
+        return open?List.of():outline;
+    }
     // Compatibilidade com o teste anterior de portões fechados.
     public static List<FenceGeometry.Box> boxes(boolean axisX,boolean inWall) {
         return boxes(axisX?1:0,inWall,false);
