@@ -27,6 +27,8 @@ public final class IntegratedDragonEvaluator implements DragonHitboxes.ModelEval
     private final EnderDragonModel model;
     private final Map<EnderDragon,Sample> cache=new WeakHashMap<>();
     private boolean failed;
+    private boolean loggedClient;
+    private boolean loggedServer;
     private record Sample(int tick,List<AffineVolume> volumes) {}
     public IntegratedDragonEvaluator() {
         model=new EnderDragonModel(EnderDragonModel.createBodyLayer().bakeRoot());
@@ -67,6 +69,15 @@ public final class IntegratedDragonEvaluator implements DragonHitboxes.ModelEval
             stack.translate(0f,-1.501f,0f);
             List<AffineVolume> volumes=RenderedModelCapture.evaluate(model,state,stack,new Point(0,0,0),true);
             cache.put(dragon,new Sample(dragon.tickCount,volumes));
+            if(!volumes.isEmpty()) {
+                if(dragon.level().isClientSide()&&!loggedClient) {
+                    loggedClient=true;
+                    LOG.info("HTC: avaliador do dragão ativo no cliente local ("+volumes.size()+" volumes).");
+                } else if(!dragon.level().isClientSide()&&!loggedServer) {
+                    loggedServer=true;
+                    LOG.info("HTC: avaliador de combate do dragão ativo no servidor integrado ("+volumes.size()+" volumes).");
+                }
+            }
             return volumes;
         } catch(RuntimeException | LinkageError e) {
             failed=true;

@@ -4,7 +4,7 @@
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.6.1-dev — experimental
+## 0.6.2-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -12,7 +12,7 @@ Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como
 - Portões abertos e fechados: postes, folhas, barras e vãos, com 16 combinações de direção, abertura e encaixe no muro. Abertos têm colisão física vazia, igual ao vanilla, mas mantêm a seleção detalhada.
 - Captura experimental dos volumes do modelo base animado no cliente para mobs que usam LivingEntityRenderer, sem lista fixa: mira e F3+B utilizam os cubos visíveis, pivôs hierárquicos, rotação nos três eixos, escala e deformações reais. Inclui modelos de filhotes quando capturados. Cache local temporário; fallback para perfis anteriores.
 - Cabeças de humanoides: exclui a peça decorativa hat e seus descendentes (incluindo a aba do chapéu de aldeões), mantendo nariz e outras partes anatômicas.
-- Ender Dragon: a aproximação laranja da 0.6.0 foi rejeitada após comparação visual. No singleplayer, mira, flechas e ataques por raio usam uma instância separada do modelo vanilla, avaliada com histórico de voo e dados do tick da entidade no próprio mundo. O servidor integrado não usa geometria capturada da renderização cliente. Em servidor dedicado/remoto, os alvos vanilla permanecem como fallback. F3+B ciano = modelo interpolado, verde = referência vanilla; laranja opcional = avaliação do modelo no tick local.
+- Ender Dragon: a aproximação laranja da 0.6.0 foi rejeitada após comparação visual. No singleplayer, mira, flechas e ataques por raio usam uma instância separada do modelo vanilla, avaliada com histórico de voo e dados do tick da entidade no próprio mundo. O servidor integrado não usa geometria capturada da renderização cliente. Em servidor dedicado/remoto, os alvos vanilla permanecem como fallback. F3+B padrão: ciano = volumes da avaliação de combate local por tick, quando disponíveis. Se o avaliador não estiver ativo, mantém a visualização vanilla e a captura interpolada ciano, quando disponível.
 - Servidor e projéteis: perfis aproximados de Creeper, zumbi, husk, esqueleto, stray, bogged, porco, vaca, coguvaca, ovelha, galinha em terra e Enderman adultos; demais estados/mobs usam AABB. Nenhuma geometria enviada pelo cliente é aceita como autoridade.
 - Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Sem alterar texturas ou renderização. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
 - Ainda faltam colisão física de mobs, validação integral de ataques no servidor, sincronização exata da geometria no servidor, armaduras/camadas, fidelidade integral de combate e colisão física articulada do Ender Dragon, demais renderizadores especiais, demais entidades e formato físico da flecha.
@@ -21,7 +21,7 @@ Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como
 
 Desativação individual em ambos os lados: `-Dhtc.preciseWalls=false`, `-Dhtc.preciseGates=false`, `-Dhtc.preciseArrows=false`, `-Dhtc.preciseCreeper=false`. A última opção restaura apenas a caixa única do Creeper; desativar flechas restaura o fluxo completo vanilla.
 
-Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em ambos os lados; para exibir o contorno laranja de comparação por tick (oculto por padrão), `-Dhtc.debugDragonCombat=true`. Para desativar apenas a captura do modelo cliente: `-Dhtc.renderedMobGeometry=false`. Para desativar os volumes de mobs: `-Dhtc.preciseMobs=false` em ambos os lados. Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
+Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em ambos os lados; para restaurar o diagnóstico vanilla junto à captura visual, `-Dhtc.debugDragonVanilla=true`; nesse modo, `-Dhtc.debugDragonCombat=true` mostra a avaliação por tick em laranja. No modo padrão, `-Dhtc.debugDragonRendered=true` mostra o modelo interpolado em laranja. Para desativar apenas a captura do modelo cliente: `-Dhtc.renderedMobGeometry=false`. Para desativar os volumes de mobs: `-Dhtc.preciseMobs=false` em ambos os lados. Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
 
 ## Desenvolvimento
 
