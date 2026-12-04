@@ -2,6 +2,9 @@ package dev.hs.htc.mixin.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hs.htc.geometry.RenderedMobGeometry;
+import dev.hs.htc.geometry.DragonHitboxes;
+import dev.hs.htc.geometry.client.IntegratedDragonEvaluator;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import dev.hs.htc.geometry.client.RenderedModelCapture;
 import net.minecraft.client.model.monster.dragon.EnderDragonModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -22,6 +25,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(EnderDragonRenderer.class)
 abstract class EnderDragonModelCaptureMixin {
     @Shadow @Final private EnderDragonModel model;
+    @Inject(method="<init>",at=@At("RETURN"))
+    private void htc$installEvaluator(EntityRendererProvider.Context context,CallbackInfo ci) {
+        if(!DragonHitboxes.ENABLED) return;
+        try {
+            DragonHitboxes.installEvaluator(new IntegratedDragonEvaluator());
+        } catch(RuntimeException | LinkageError e) {
+            DragonHitboxes.installEvaluator(null);
+            java.util.logging.Logger.getLogger("HTC").warning("HTC: não foi possível criar modelo de combate independente: "+e);
+        }
+    }
     @Unique private Matrix4f htc$base;
     @Unique private boolean htc$failed;
     @Inject(method="submit(Lnet/minecraft/client/renderer/entity/state/EnderDragonRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",at=@At("HEAD"))

@@ -42,10 +42,15 @@ public final class RenderedModelCapture {
         Matrix4f relative=new Matrix4f(base).invert().mul(actual.last().pose());
         PoseStack local=new PoseStack();
         local.last().pose().set(relative);
+        RenderedMobGeometry.put(entity,evaluate(model,state,local,RenderedMobGeometry.point(renderOffset),entity instanceof EnderDragon));
+    }
+    /** A mesma extração pode ser usada com uma instância de modelo independente do renderer. */
+    public static <S extends EntityRenderState> List<AffineVolume> evaluate(Model<S> model,S state,
+            PoseStack local,Point offset,boolean dragon) {
         model.setupAnim(state);
         var result=new ArrayList<AffineVolume>();
-        visit(model.root(),local,"root",result,RenderedMobGeometry.point(renderOffset),0,entity instanceof EnderDragon);
-        RenderedMobGeometry.put(entity,result.size()>=MAX_VOLUMES?List.of():result);
+        visit(model.root(),local,"root",result,offset,0,dragon);
+        return result.size()>=MAX_VOLUMES?List.of():List.copyOf(result);
     }
     private static Point transform(Matrix4f matrix,float x,float y,float z) {
         Vector3f v=matrix.transformPosition(new Vector3f(x/16f,y/16f,z/16f));
@@ -67,7 +72,7 @@ public final class RenderedModelCapture {
                         x0=Math.min(x0,v.x());y0=Math.min(y0,v.y());z0=Math.min(z0,v.z());
                         x1=Math.max(x1,v.x());y1=Math.max(y1,v.y());z1=Math.max(z1,v.z());
                     }
-                    // Só a depuração visual do dragão representa membranas planas, sem alterar dano.
+                    // Membranas planas recebem uma espessura mínima; os recortes alfa ainda não são interpretados.
                     if(dragon && path.toLowerCase(java.util.Locale.ROOT).contains("wing")) {
                         if(x1==x0){x0-=.125f;x1+=.125f;}
                         if(y1==y0){y0-=.125f;y1+=.125f;}

@@ -25,11 +25,11 @@ abstract class EntityHitboxDebugRendererMixin {
         if(!rendered.isEmpty()) {
             var anchor=RenderedMobGeometry.point(entity.getPosition(partialTicks));
             GizmoProperties last=null;
-            // Ciano identifica o modelo do dragão, distinto das caixas reais de dano vanilla.
+            // Ciano identifica o modelo interpolado; combate local avalia a mesma animação por tick.
             int modelColor=entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon?0xff00ffff:0xffffffff;
             for(var volume:rendered) last=htc$edges(volume.corners(anchor),Vec3.ZERO,modelColor);
             if(entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon
-                && Boolean.parseBoolean(System.getProperty("htc.debugDragonCombat","true"))) {
+                && Boolean.parseBoolean(System.getProperty("htc.debugDragonCombat","false"))) {
                 var combat=DragonHitboxes.snapshot(dragon,false);
                 if(combat!=null) for(var part:combat.shapes())
                     htc$edges(part.volume().corners(new MobGeometry.Point(0,0,0)),Vec3.ZERO,0xffffaa00);

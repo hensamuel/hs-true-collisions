@@ -17,6 +17,12 @@ public final class DragonHitboxes {
     private DragonHitboxes(){}
     public static final boolean ENABLED=MobHitboxes.ENABLED &&
         Boolean.parseBoolean(System.getProperty("htc.preciseDragon","true"));
+    // Registrado somente pela integração cliente. O servidor dedicado não carrega classes gráficas.
+    @FunctionalInterface public interface ModelEvaluator {
+        List<AffineVolume> evaluate(EnderDragon dragon);
+    }
+    private static volatile ModelEvaluator evaluator;
+    public static void installEvaluator(ModelEvaluator value) { evaluator=value; }
     public record Snapshot(EnderDragon dragon,List<DragonCombatGeometry.Shape> shapes) {}
     private static Point point(Vec3 p){return new Point(p.x,p.y,p.z);}
     public static EnderDragon parent(Entity e) {
@@ -34,21 +40,20 @@ public final class DragonHitboxes {
             if(!expected[i].equals(parts[i].name)) return null;
             centers.add(point(parts[i].getBoundingBox().getCenter()));
         }
-        if(rendered && dragon.level().isClientSide()) {
-            var captured=RenderedMobGeometry.get(dragon);
-            if(!captured.isEmpty()) {
-                Point anchor=point(dragon.position());
-                var shapes=new ArrayList<DragonCombatGeometry.Shape>();
-                for(var v:captured) {
-                    Point center=v.origin().plus(v.x().plus(v.y()).plus(v.z()).times(.5)).plus(anchor);
-                    int id=DragonCombatGeometry.associate(DragonCombatGeometry.region(v.name()),center,centers);
-                    shapes.add(new DragonCombatGeometry.Shape(id,new AffineVolume(v.name(),v.origin().plus(anchor),v.x(),v.y(),v.z())));
-                }
-                if(!shapes.isEmpty()) return new Snapshot(dragon,List.copyOf(shapes));
-            }
+        // Mira e combate usam a pose do próprio mundo, no tick atual.
+        // Não usamos o cache de quadros renderizados para decidir dano.
+        ModelEvaluator current=evaluator;
+        if(current==null) return null;
+        List<AffineVolume> model=current.evaluate(dragon);
+        if(model.isEmpty()) return null;
+        Point anchor=point(dragon.position());
+        var shapes=new ArrayList<DragonCombatGeometry.Shape>();
+        for(var v:model) {
+            Point center=v.origin().plus(v.x().plus(v.y()).plus(v.z()).times(.5)).plus(anchor);
+            int id=DragonCombatGeometry.associate(DragonCombatGeometry.region(v.name()),center,centers);
+            shapes.add(new DragonCombatGeometry.Shape(id,new AffineVolume(v.name(),v.origin().plus(anchor),v.x(),v.y(),v.z())));
         }
-        var shapes=DragonCombatGeometry.build(centers,Math.toRadians(dragon.getYRot()),dragon.flapTime);
-        return shapes.isEmpty()?null:new Snapshot(dragon,shapes);
+        return new Snapshot(dragon,List.copyOf(shapes));
     }
     public static List<Snapshot> candidates(Level level,Entity source,AABB area,boolean rendered) {
         if(!ENABLED) return List.of();
