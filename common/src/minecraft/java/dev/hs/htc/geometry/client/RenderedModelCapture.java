@@ -2,6 +2,7 @@ package dev.hs.htc.geometry.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hs.htc.geometry.AffineVolume;
+import dev.hs.htc.geometry.AlphaMaskedAffineBuilder;
 import dev.hs.htc.geometry.MobGeometry.Point;
 import dev.hs.htc.geometry.RenderedMobGeometry;
 import dev.hs.htc.mixin.client.ModelPartAccessor;
@@ -25,7 +26,8 @@ import org.joml.Vector3f;
 public final class RenderedModelCapture {
     private RenderedModelCapture(){}
     private static final Map<EntityRenderState,WeakReference<Entity>> OWNERS=new WeakHashMap<>();
-    private static final int MAX_VOLUMES=256;
+    private static final int MAX_VOLUMES=2048;
+    private static final int MAX_MOB_VOLUMES=256;
     public static synchronized void associate(EntityRenderState state,Entity entity) {
         if(RenderedMobGeometry.ENABLED && (entity instanceof Mob || entity instanceof EnderDragon) && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
             OWNERS.put(state,new WeakReference<>(entity));
@@ -50,14 +52,14 @@ public final class RenderedModelCapture {
         model.setupAnim(state);
         var result=new ArrayList<AffineVolume>();
         visit(model.root(),local,"root",result,offset,0,dragon);
-        return result.size()>=MAX_VOLUMES?List.of():List.copyOf(result);
+        return result.size()>=(dragon?MAX_VOLUMES:MAX_MOB_VOLUMES)?List.of():List.copyOf(result);
     }
     private static Point transform(Matrix4f matrix,float x,float y,float z) {
         Vector3f v=matrix.transformPosition(new Vector3f(x/16f,y/16f,z/16f));
         return new Point(v.x,v.y,v.z);
     }
     private static void visit(ModelPart part,PoseStack stack,String path,List<AffineVolume> result,Point offset,int depth,boolean dragon) {
-        if(!part.visible||depth>64||result.size()>=MAX_VOLUMES||ModelPartPolicy.decorativeHead(path)) return;
+        if(!part.visible||depth>64||result.size()>=(dragon?MAX_VOLUMES:MAX_MOB_VOLUMES)||ModelPartPolicy.decorativeHead(path)) return;
         stack.pushPose();
         try {
             part.translateAndRotate(stack);
@@ -72,8 +74,32 @@ public final class RenderedModelCapture {
                         x0=Math.min(x0,v.x());y0=Math.min(y0,v.y());z0=Math.min(z0,v.z());
                         x1=Math.max(x1,v.x());y1=Math.max(y1,v.y());z1=Math.max(z1,v.z());
                     }
-                    // Membranas planas recebem uma espessura mínima; os recortes alfa ainda não são interpretados.
+                    // As membranas do dragão são quads planos com UVs próprios.
+                    // As duas faces podem usar UVs espelhados; união dos volumes opacos.
                     if(dragon && path.toLowerCase(java.util.Locale.ROOT).contains("wing")) {
+                        boolean flat=(x1==x0||y1==y0||z1==z0);
+                        if(flat && DragonWingMask.MASK!=null) {
+                            var pieces=new ArrayList<AffineVolume>();
+                            boolean supported=false;
+                            int face=0;
+                            for(var polygon:cube.polygons) {
+                                var vertices=new ArrayList<AlphaMaskedAffineBuilder.Vertex>(4);
+                                for(var v:polygon.vertices()) vertices.add(new AlphaMaskedAffineBuilder.Vertex(
+                                    transform(stack.last().pose(),v.x(),v.y(),v.z()).plus(offset),v.u(),v.v()));
+                                var masked=AlphaMaskedAffineBuilder.build(path+"#"+index+"_"+face++,
+                                    DragonWingMask.MASK,vertices,0.015625);
+                                if(masked!=null) {
+                                    supported=true;
+                                    for(var volume:masked) if(!pieces.contains(volume)) pieces.add(volume);
+                                }
+                            }
+                            if(supported && result.size()+pieces.size()<MAX_VOLUMES) {
+                                result.addAll(pieces);
+                                index++;
+                                continue;
+                            }
+                        }
+                        // Fallback conservador para faces não interpretáveis ou limite de complexidade.
                         if(x1==x0){x0-=.125f;x1+=.125f;}
                         if(y1==y0){y0-=.125f;y1+=.125f;}
                         if(z1==z0){z0-=.125f;z1+=.125f;}

@@ -4,7 +4,7 @@
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.6.2-dev — experimental
+## 0.7.0-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -14,7 +14,8 @@ Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como
 - Cabeças de humanoides: exclui a peça decorativa hat e seus descendentes (incluindo a aba do chapéu de aldeões), mantendo nariz e outras partes anatômicas.
 - Ender Dragon: a aproximação laranja da 0.6.0 foi rejeitada após comparação visual. No singleplayer, mira, flechas e ataques por raio usam uma instância separada do modelo vanilla, avaliada com histórico de voo e dados do tick da entidade no próprio mundo. O servidor integrado não usa geometria capturada da renderização cliente. Em servidor dedicado/remoto, os alvos vanilla permanecem como fallback. F3+B padrão: ciano = volumes da avaliação de combate local por tick, quando disponíveis. Se o avaliador não estiver ativo, mantém a visualização vanilla e a captura interpolada ciano, quando disponível.
 - Servidor e projéteis: perfis aproximados de Creeper, zumbi, husk, esqueleto, stray, bogged, porco, vaca, coguvaca, ovelha, galinha em terra e Enderman adultos; demais estados/mobs usam AABB. Nenhuma geometria enviada pelo cliente é aceita como autoridade.
-- Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Sem alterar texturas ou renderização. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
+- Asas do Ender Dragon: membranas planas recortadas pela máscara alfa vanilla e UVs reais dos quads, no mesmo extrator usado para F3+B e combate local. Sem alteração do servidor dedicado. Desative com `-Dhtc.dragonWingAlpha=false` se necessário.
+- Portas e alçapões vanilla: recortes internos derivados do alfa das duas faces largas das texturas originais e do modelo/estado, com rotação e espessura. Faces internas texturizadas geradas nos modelos vanilla a partir das transições sólido/vazio, sem modificar PNGs. Resource packs podem sobrepor os modelos gerados. Bordas conservadas nesta fase. Modelos não interpretáveis mantêm a forma vanilla.
 - Ainda faltam colisão física de mobs, validação integral de ataques no servidor, sincronização exata da geometria no servidor, armaduras/camadas, fidelidade integral de combate e colisão física articulada do Ender Dragon, demais renderizadores especiais, demais entidades e formato físico da flecha.
 
 **Não é uma release estável.** O usuário confirmou vários blocos no Fabric; o portão corrigido foi confirmado pelo usuário e não foi alterado nesta versão; o usuário também confirmou a geometria visual de panda, golem de ferro, porco, galinha, vaca, ovelha, cabra, zumbi, esqueleto e variantes, aldeão, vex, allay e Wither (com ressalvas de revestimento de cabeça nos humanoides). A correção de cabeças e a captura visual do dragão foram confirmadas pelo usuário. A aproximação de combate da 0.6.0 apresentou desalinhamento na comparação visual; a avaliação do modelo no servidor integrado da 0.6.1 ainda precisa de validação. A alteração permite pular cercas e pode mudar a contenção de animais. Instale a mesma versão em cliente e servidor; não use em servidores sem HTC. Para desativar o protótipo, inicie a JVM com `-Dhtc.preciseFences=false` em ambos os lados.
@@ -25,7 +26,7 @@ Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em amb
 
 ## Desenvolvimento
 
-JDK 25 e Gradle Wrapper. O novo compilador de painéis usa o JAR cliente vanilla 26.3 existente no cache Loom ou instalação padrão; não faz downloads extras. Se não localizar, passe `-PhtcAssetsJar="caminho/do/cliente.jar"` no build/runClient. O arquivo gerado é incluído nos JARs dos três loaders e não exige texturas no servidor. `:common:check` executa testes sintéticos sem o JAR do jogo. Execute:
+JDK 25 e Gradle Wrapper. O novo compilador de painéis usa o JAR cliente vanilla 26.3 existente no cache Loom ou instalação padrão; não faz downloads extras. Se não localizar, passe `-PhtcAssetsJar="caminho/do/cliente.jar"` no build/runClient. Os arquivos de colisão, máscara alfa do dragão e modelos de painéis modificados são incluídos nos JARs dos três loaders e não exige texturas no servidor. `:common:check` executa testes sintéticos sem o JAR do jogo. Execute:
 
 ```sh
 ./gradlew :common:check --configure-on-demand

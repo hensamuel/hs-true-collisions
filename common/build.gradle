@@ -47,3 +47,10 @@ tasks.register('dragonCombatGeometryTest', JavaExec) {
     mainClass='dev.hs.htc.geometry.DragonCombatGeometryTest'
 }
 tasks.named('check') { dependsOn dragonCombatGeometryTest }
+
+tasks.register('alphaMaskTest', JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.hs.htc.geometry.AlphaMaskTest'
+}
+tasks.named('check') { dependsOn alphaMaskTest }

@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import java.util.zip.ZipFile
@@ -57,7 +58,7 @@ class HtcPanelCompiler {
             default: throw new IllegalArgumentException('Face desconhecida')
         }
     }
-    static boolean solid(BufferedImage image, String face, Map data, List<Double> p) {
+    static List<Integer> texel(String face, Map data, List<Double> p) {
         List<Double> uv = faceUV(face,p)
         // Este compilador aceita painéis com faces largas 16x16; UV explícito pode espelhar.
         double s=uv[0]/16d, t=uv[1]/16d
@@ -78,8 +79,11 @@ class HtcPanelCompiler {
         int u=(int)Math.floor((double)rect[0]+s*((double)rect[2]-(double)rect[0]))
         int v=(int)Math.floor((double)rect[1]+t*((double)rect[3]-(double)rect[1]))
         u=Math.max(0,Math.min(15,u)); v=Math.max(0,Math.min(15,v))
-        // Alpha parcial é material sólido (não é um furo).
-        return (image.getRGB(u,v) >>> 24) != 0
+        return [u,v]
+    }
+    static boolean solid(BufferedImage image, String face, Map data, List<Double> p) {
+        def uv=texel(face,data,p)
+        return (image.getRGB(uv[0],uv[1]) >>> 24) != 0
     }
     static List<Integer> rotate(List<Integer> b, Map variant) {
         int rx=(variant.x ?: 0) as int, ry=(variant.y ?: 0) as int
@@ -119,6 +123,40 @@ class HtcPanelCompiler {
         }
         return result
     }
+    /** Faces internas em coordenadas do modelo ANTES da rotação do blockstate.
+     * Cada face aponta do sólido para o vazio, com UV dentro de um texel opaco adjacente.
+     * Elementos de espessura zero emitem apenas a face explicitamente declarada.
+     */
+    static List interior(boolean[][] mask,List<Integer> lo,List<Integer> hi,int a,int b,
+                         String frontFace,Map f,BufferedImage front,String backFace,Map g,BufferedImage back) {
+        def result=[]
+        def negatives=['west','down','north'],positives=['east','up','south']
+        for(int v=0;v<16;v++) for(int u=0;u<16;u++) {
+            if(!mask[v][u]) continue
+            for(int[] d : [[-1,0],[1,0],[0,-1],[0,1]].collect{it as int[]}) {
+                int nu=u+d[0],nv=v+d[1]
+                if(nu<0||nu>=16||nv<0||nv>=16||mask[nv][nu]) continue
+                def from=new ArrayList<Integer>(lo),to=new ArrayList<Integer>(hi)
+                from[a]=u;to[a]=u+1;from[b]=v;to[b]=v+1
+                int normal=d[0]!=0?a:b
+                boolean positive=d[0]+d[1]>0
+                int plane=positive?to[normal]:from[normal]
+                from[normal]=plane;to[normal]=plane
+                String dir=positive?positives[normal]:negatives[normal]
+                List<Double> sample=[8d,8d,8d]
+                sample[a]=u+0.5d;sample[b]=v+0.5d
+                boolean useFront=solid(front,frontFace,f,sample)
+                Map face=useFront?f:g
+                def uv=texel(useFront?frontFace:backFace,face,sample)
+                // Amostra central de texel opaco; evita vazar alfa de vizinhos na borda.
+                if(!useFront && !solid(back,backFace,g,sample)) continue
+                Map wall=[texture:face.texture,uv:[uv[0]+0.125d,uv[1]+0.125d,uv[0]+0.875d,uv[1]+0.875d]]
+                if(face.containsKey('tintindex')) wall.tintindex=face.tintindex
+                result.add([from:from,to:to,faces:[(dir):wall]])
+            }
+        }
+        return result
+    }
     static Map compileVariant(ZipFile zip, Map variant, Map images) {
         Map model=resolveModel(zip,(String)variant.model)
         if (!(model.elements instanceof List) || model.elements.size()!=1)
@@ -152,7 +190,8 @@ class HtcPanelCompiler {
         if(holes==0) return null
         List<Integer> envelope=rotate(lo+hi,variant)
         def boxes=rectangles(mask,lo,hi,axis,a,b).collect{rotate(it,variant)}
-        return [envelope:envelope,boxes:boxes,holes:holes]
+        def walls=interior(mask,lo,hi,a,b,faces[0],f,front,faces[1],g,back)
+        return [envelope:envelope,boxes:boxes,holes:holes,walls:walls,elements:model.elements]
     }
     static String key(String variant) {
         return variant.split(',').findAll{!it.startsWith('powered=') && !it.startsWith('waterlogged=')}.sort().join(',')
@@ -162,6 +201,8 @@ class HtcPanelCompiler {
         Set<String> unsupported=new TreeSet<>()
         Set<String> conflict=new HashSet<>()
         Map images=[:]
+        Map<String,Map> renderModels=new TreeMap<>()
+        Set<String> renderConflicts=new HashSet<>()
         List<String> names=Collections.list(zip.entries()).collect{it.name}.findAll{
             it.startsWith(ASSETS+'blockstates/') && (it.endsWith('_door.json') || it.endsWith('_trapdoor.json'))
         }.sort()
@@ -179,6 +220,14 @@ class HtcPanelCompiler {
                     String row=panel==null ? '' : panel.envelope.join(',')+'|'+panel.boxes.collect{it.join(',')}.join(';')
                     if(rows.containsKey(k) && rows[k]!=row) conflict.add(k)
                     else rows[k]=row
+                    if(panel!=null && panel.walls) {
+                        String modelPath=pathOf((String)variant.model,'models','.json')
+                        Map original=new LinkedHashMap((Map)json(zip,modelPath))
+                        original.elements=panel.elements+panel.walls
+                        if(renderModels.containsKey(modelPath) && renderModels[modelPath]!=original)
+                            renderConflicts.add(modelPath)
+                        else renderModels[modelPath]=original
+                    }
                 } catch(IllegalArgumentException ex) {
                     unsupported.add(id+' ('+ex.message+')')
                     conflict.add(k)
@@ -187,7 +236,8 @@ class HtcPanelCompiler {
         }
         conflict.each{rows.remove(it)}
         rows.entrySet().removeIf{it.value.isEmpty()}
-        return [rows:rows,unsupported:unsupported,variants:variants]
+        renderConflicts.each{renderModels.remove(it)}
+        return [rows:rows,unsupported:unsupported,variants:variants,renderModels:renderModels]
     }
 }
 
@@ -224,10 +274,39 @@ tasks.register('generatePanelGeometry') {
         if(source==null) throw new GradleException('HTC: JAR cliente vanilla '+mcVersion+' não encontrado. Informe -PhtcAssetsJar="caminho/do/cliente.jar". Nenhum download adicional foi iniciado.')
         Map result=new ZipFile(source).withCloseable{HtcPanelCompiler.compile(it)}
         if(result.rows.isEmpty()) throw new GradleException('HTC: nenhum painel com recortes gerado. Verifique os assets e a compatibilidade do compilador: '+result.unsupported)
+        // Remove recursos antigos quando um modelo deixa de ser elegível.
+        File generated=outputDir.get().asFile
+        project.delete(new File(generated,'assets'))
         File output=outputDir.get().file('htc/panel-shapes.txt').asFile
         output.parentFile.mkdirs()
         output.setText('# HTC panel geometry v1; Minecraft '+mcVersion+'\n'+
             result.rows.collect{k,v->k+'|'+v}.join('\n')+'\n','UTF-8')
+        // Mesmos modelos de origem, mesmas texturas e blockstates. Só acrescenta as paredes do recorte.
+        // Resource packs de prioridade superior ainda podem substituir estes modelos.
+        result.renderModels.each { path, model ->
+            File target=new File(generated,path)
+            target.parentFile.mkdirs()
+            target.setText(JsonOutput.prettyPrint(JsonOutput.toJson(model))+'\n','UTF-8')
+        }
+        new ZipFile(source).withCloseable { zip ->
+            def entry=zip.getEntry('assets/minecraft/textures/entity/enderdragon/dragon.png')
+            File alpha=new File(generated,'htc/dragon-alpha.txt')
+            if(entry==null) {
+                project.delete(alpha)
+                logger.warn('HTC: textura do dragão ausente; máscara não gerada.')
+            } else {
+                BufferedImage image=zip.getInputStream(entry).withCloseable{ImageIO.read(it)}
+                if(image==null || image.width>2048 || image.height>2048)
+                    throw new GradleException('HTC: textura do dragão inválida')
+                StringBuilder bits=new StringBuilder().append(image.width).append(' ').append(image.height).append('\n')
+                for(int y=0;y<image.height;y++) {
+                    for(int x=0;x<image.width;x++) bits.append((image.getRGB(x,y)>>>24)==0?'0':'1')
+                    bits.append('\n')
+                }
+                alpha.setText(bits.toString(),'UTF-8')
+            }
+        }
+        logger.lifecycle('HTC: '+result.renderModels.size()+' modelos de painel com faces internas gerados.')
         logger.lifecycle('HTC: '+result.rows.size()+' estados com recortes; '+result.variants+' variantes examinadas. Fonte: '+source)
         if(result.unsupported) logger.warn('HTC: fallback vanilla em modelos não suportados: '+result.unsupported)
     }
@@ -245,6 +324,9 @@ tasks.register('panelGeometryTest') {
         boolean[][] mask=new boolean[16][16]
         for(int v=0;v<16;v++) for(int u=0;u<16;u++) mask[v][u]=!(u>=4 && u<12 && v>=4 && v<12)
         def boxes=HtcPanelCompiler.rectangles(mask,[0,0,0],[3,16,16],0,1,2)
+        def walls=HtcPanelCompiler.interior(mask,[0,0,0],[3,16,16],1,2,'west',[texture:'#a'],img,'east',[texture:'#a'],img)
+        assert walls.size()==32
+        assert walls.every{w->(0..2).count{i->w.from[i]==w.to[i]}==1 && w.faces.size()==1 && w.from[0]==0 && w.to[0]==3}
         assert boxes.size()==4
         assert boxes.sum{(it[3]-it[0])*(it[4]-it[1])*(it[5]-it[2])}==3*(256-64)
         for(int y=0;y<16;y++) for(int z=0;z<16;z++) {
