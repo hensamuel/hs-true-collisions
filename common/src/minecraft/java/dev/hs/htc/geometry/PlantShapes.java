@@ -82,13 +82,15 @@ public final class PlantShapes {
     }
     public static VoxelShape refine(BlockState state,BlockPos pos,VoxelShape original) {
         if(DATA.isEmpty()||original.isEmpty()) return original;
-        var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if(id==null) return original;
-        List<Rule> rules=DATA.get(id.toString());
-        if(rules==null) return original;
-        var cached=CACHE.computeIfAbsent(state,s->lookup(s,rules));
+        var cached=CACHE.get(state);
+        if(cached==null) {
+            var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            if(id==null) return original;
+            List<Rule> rules=DATA.get(id.toString());
+            cached=CACHE.computeIfAbsent(state,s->rules==null?Optional.empty():lookup(s,rules));
+        }
         if(cached.isEmpty()) return original;
         var offset=state.getOffset(pos);
-        return cached.get().move(offset.x,offset.y,offset.z);
+        return offset.x==0&&offset.y==0&&offset.z==0?cached.get():cached.get().move(offset.x,offset.y,offset.z);
     }
 }

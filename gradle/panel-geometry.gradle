@@ -327,7 +327,7 @@ class HtcPlantCompiler {
         return (img.getRGB(x,y)>>>24)!=0
     }
     static int index(int x,int y,int z){return (y*N+z)*N+x}
-    static int grid(double p){return Math.max(0,Math.min(N-1,(int)Math.floor(p*N/16d)))}
+    static int grid(double p){return Math.max(0,Math.min(N-1,(int)Math.floor(p*N/16d+1e-8d)))}
     static void raster(BitSet cells,Map element,Map variant,String dir,Map face,BufferedImage img) {
         List lo=element.from,hi=element.to
         List uv=face.uv ?: defaultUV(dir,lo,hi)
@@ -429,7 +429,7 @@ class HtcPlantCompiler {
                     }
                 } else throw new IllegalArgumentException('Blockstate não suportado')
                 rows.addAll(local)
-            } catch(IllegalArgumentException e) {unsupported.add(id+' ('+e.message+')')}
+            } catch(RuntimeException e) {unsupported.add(id+' ('+e.class.simpleName+': '+e.message+')')}
         }
         return [rows:rows,unsupported:unsupported]
     }
@@ -575,7 +575,12 @@ tasks.register('plantGeometryTest') {
         assert rotated.get(HtcPlantCompiler.index(16,15,15))
         assert !rotated.get(HtcPlantCompiler.index(1,15,16))
         assert HtcPlantCompiler.selector([north:'true',up:'false'])=='north=true,up=false'
+        assert HtcPlantCompiler.grid(8d-1e-12d)==16
         assert !HtcPlantCompiler.PLANTS.any{it.endsWith('_leaves')}
+        BitSet diagonal=new BitSet()
+        HtcPlantCompiler.raster(diagonal,element+[rotation:[origin:[8,8,8],axis:'y',angle:45,rescale:false]],[:],'south',[:],image)
+        assert diagonal.cardinality()>0 && diagonal.cardinality()<128
+        assert !diagonal.get(HtcPlantCompiler.index(2,15,2))
         logger.lifecycle('HTC: máscara de vegetação, vazios, rotação e fusão de voxels validados.')
     }
 }
