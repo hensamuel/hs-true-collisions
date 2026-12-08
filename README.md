@@ -6,7 +6,7 @@ by HS_Artist
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.8.0-dev — experimental
+## 0.8.1-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -27,7 +27,9 @@ Desativação individual em ambos os lados: `-Dhtc.preciseWalls=false`, `-Dhtc.p
 
 Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em ambos os lados; para restaurar o diagnóstico vanilla junto à captura visual, `-Dhtc.debugDragonVanilla=true`; nesse modo, `-Dhtc.debugDragonCombat=true` mostra a avaliação por tick em laranja. No modo padrão, `-Dhtc.debugDragonRendered=true` mostra o modelo interpolado em laranja. Para desativar apenas a captura do modelo cliente: `-Dhtc.renderedMobGeometry=false`. Para desativar os volumes de mobs: `-Dhtc.preciseMobs=false` em ambos os lados. Para desativar os recortes: `-Dhtc.preciseDoors=false` e `-Dhtc.preciseTrapdoors=false` em ambos os lados.
 
-Validação relatada da 0.7.0: hitbox do dragão funcional; faces internas dos painéis ainda não apareciam. Validação relatada da 0.7.1: portas de carvalho e ferro funcionando, incluindo a correção visual; demais portas e alçapões ainda pendentes.
+Validação relatada da 0.7.0: hitbox do dragão funcional; faces internas dos painéis ainda não apareciam. Validação relatada da 0.8.0: todas as portas e alçapões testados, exceto a porta de cerejeira com recorte parcial. A 0.8.1 remove a borda artificial na junção das metades da cerejeira e usa limiar alfa de cutout de 128 apenas nessa porta; teste pendente.
+
+Correções 0.8.1: partículas de destruição de vegetação retornam à forma vanilla; seleção detalhada permanece. Gerador aceita cuboides e planos mistos, texturas animadas de 16 pixels de largura (união de quadros), estados de crescimento e alternativas de modelos (união conservadora). Lista ampliada: flores, pétalas, fungos, culturas, ganchos, tochas e alavancas. Modelos não suportados continuam vanilla; cobertura efetiva deve ser conferida no log. Folhas inalteradas.
 
 ## Desenvolvimento
 

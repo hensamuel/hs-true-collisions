@@ -20,6 +20,7 @@
     "client.EntityRendererStateMixin",
     "client.LivingEntityModelCaptureMixin",
     "client.EnderDragonModelCaptureMixin",
-    "client.PanelModelManagerMixin"
+    "client.PanelModelManagerMixin",
+    "client.BlockDestroyParticlesMixin"
   ]
 }

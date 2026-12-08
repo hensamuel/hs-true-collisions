@@ -25,6 +25,14 @@ public final class PlantShapes {
     private static final Map<String,List<Rule>> DATA=load();
     private static final Map<BlockState,Optional<VoxelShape>> CACHE=new ConcurrentHashMap<>();
     private PlantShapes(){}
+    private static final ThreadLocal<Boolean> VANILLA_OUTLINE=new ThreadLocal<>();
+    /** Partículas de quebra usam a forma original, não uma emissão por microcaixa. */
+    public static VoxelShape vanillaOutline(java.util.function.Supplier<VoxelShape> original) {
+        Boolean previous=VANILLA_OUTLINE.get();
+        VANILLA_OUTLINE.set(true);
+        try {return original.get();}
+        finally {if(previous==null) VANILLA_OUTLINE.remove();else VANILLA_OUTLINE.set(previous);}
+    }
     private static Map<String,List<Rule>> load() {
         if(!ENABLED) return Map.of();
         try(var stream=PlantShapes.class.getResourceAsStream("/htc/plant-shapes.txt")) {
@@ -81,7 +89,7 @@ public final class PlantShapes {
         return shape.isEmpty()?Optional.empty():Optional.of(shape);
     }
     public static VoxelShape refine(BlockState state,BlockPos pos,VoxelShape original) {
-        if(DATA.isEmpty()||original.isEmpty()) return original;
+        if(DATA.isEmpty()||original.isEmpty()||Boolean.TRUE.equals(VANILLA_OUTLINE.get())) return original;
         var cached=CACHE.get(state);
         if(cached==null) {
             var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
