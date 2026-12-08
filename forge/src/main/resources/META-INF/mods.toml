@@ -5,6 +5,7 @@ license="All Rights Reserved"
 modId="htc"
 version="${mod_version}"
 displayName="HS True Collisions"
+authors="HS_Artist"
 description="Colisões fiéis à geometria do Minecraft."
 [[dependencies.htc]]
 modId="forge"

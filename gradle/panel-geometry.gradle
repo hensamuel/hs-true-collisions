@@ -240,6 +240,201 @@ class HtcPanelCompiler {
     }
 }
 
+
+// Seleção de vegetação vanilla a partir de faces finas dos modelos.
+// Grade de 32 unidades por bloco: aproximação voxelizada de planos diagonais.
+class HtcPlantCompiler {
+    static final int N=32
+    static final Set<String> PLANTS=(
+        'short_grass tall_grass fern large_fern bush dead_bush short_dry_grass tall_dry_grass '+
+        'dandelion poppy blue_orchid allium azure_bluet red_tulip orange_tulip white_tulip pink_tulip '+
+        'oxeye_daisy cornflower lily_of_the_valley wither_rose torchflower closed_eyeblossom open_eyeblossom '+
+        'sunflower lilac rose_bush peony pitcher_plant '+
+        'vine cave_vines cave_vines_plant weeping_vines weeping_vines_plant twisting_vines twisting_vines_plant '+
+        'hanging_roots nether_sprouts crimson_roots warped_roots pale_hanging_moss '+
+        'oak_sapling spruce_sapling birch_sapling jungle_sapling acacia_sapling dark_oak_sapling cherry_sapling pale_oak_sapling'
+    ).split(' ') as Set
+    static double[] rotate(double[] p,int axis,double degrees,double[] origin,boolean rescale) {
+        double[] q=p.clone()
+        int a=(axis+1)%3,b=(axis+2)%3
+        double c=Math.cos(Math.toRadians(degrees)),s=Math.sin(Math.toRadians(degrees))
+        double x=p[a]-origin[a],y=p[b]-origin[b]
+        double factor=rescale?1d/Math.abs(c):1d
+        q[a]=origin[a]+(x*c-y*s)*factor
+        q[b]=origin[b]+(x*s+y*c)*factor
+        return q
+    }
+    static double[] transform(double[] p,Map element,Map variant) {
+        if(element.rotation) {
+            Map r=(Map)element.rotation
+            double[] origin=(r.origin ?: [8,8,8]).collect{(double)it} as double[]
+            if(r.axis!=null) {
+                int axis=['x','y','z'].indexOf(r.axis)
+                if(axis<0 || !(r.angle in [-45,-22.5,0,22.5,45]))
+                    throw new IllegalArgumentException('Rotação do elemento não suportada')
+                p=rotate(p,axis,(double)r.angle,origin,r.rescale==true)
+            } else {
+                // Formato de rotação por eixo, limitado a um eixo para preservar rescale.
+                def axes=['x','y','z'].findAll{(r[it]?:0)!=0}
+                if(axes.size()>1 || !(r.keySet().every{it in ['origin','x','y','z','rescale']}))
+                    throw new IllegalArgumentException('Rotação composta não suportada')
+                if(axes) {
+                    double angle=(double)r[axes[0]]
+                    if(!(angle in [-45d,-22.5d,0d,22.5d,45d]))
+                        throw new IllegalArgumentException('Ângulo não suportado')
+                    p=rotate(p,['x','y','z'].indexOf(axes[0]),angle,origin,r.rescale==true)
+                }
+            }
+        }
+        // Blockstate: rotação negativa de X e Y, igual ao compilador de painéis.
+        double[] center=[8d,8d,8d] as double[]
+        return rotate(rotate(p,0,-((double)(variant.x?:0)),center,false),1,-((double)(variant.y?:0)),center,false)
+    }
+    static List defaultUV(String dir,List lo,List hi) {
+        switch(dir) {
+            case 'west': return [lo[2],16-hi[1],hi[2],16-lo[1]]
+            case 'east': return [16-hi[2],16-hi[1],16-lo[2],16-lo[1]]
+            case 'north': return [16-hi[0],16-hi[1],16-lo[0],16-lo[1]]
+            case 'south': return [lo[0],16-hi[1],hi[0],16-lo[1]]
+            case 'up': return [lo[0],lo[2],hi[0],hi[2]]
+            case 'down': return [lo[0],16-hi[2],hi[0],16-lo[2]]
+            default: throw new IllegalArgumentException('Face inválida')
+        }
+    }
+    static double[] facePoint(String dir,List lo,List hi,double u,double v) {
+        double x=lo[0]+u*(hi[0]-lo[0]),y=hi[1]-v*(hi[1]-lo[1]),z=lo[2]+u*(hi[2]-lo[2])
+        switch(dir) {
+            case 'west': return [lo[0],y,z] as double[]
+            case 'east': return [hi[0],y,hi[2]-u*(hi[2]-lo[2])] as double[]
+            case 'north': return [hi[0]-u*(hi[0]-lo[0]),y,lo[2]] as double[]
+            case 'south': return [x,y,hi[2]] as double[]
+            case 'up': return [x,hi[1],lo[2]+v*(hi[2]-lo[2])] as double[]
+            case 'down': return [x,lo[1],hi[2]-v*(hi[2]-lo[2])] as double[]
+            default: throw new IllegalArgumentException('Face inválida')
+        }
+    }
+    static boolean opaque(BufferedImage img,List uv,int rotation,double s,double t) {
+        switch(rotation) {
+            case 0: break
+            case 90: double temp=s;s=t;t=1-temp;break
+            case 180:s=1-s;t=1-t;break
+            case 270:double temp2=s;s=1-t;t=temp2;break
+            default:throw new IllegalArgumentException('Rotação UV inválida')
+        }
+        double u=uv[0]+s*(uv[2]-uv[0]),v=uv[1]+t*(uv[3]-uv[1])
+        int x=Math.max(0,Math.min(img.width-1,(int)Math.floor(u*img.width/16d)))
+        int y=Math.max(0,Math.min(img.height-1,(int)Math.floor(v*img.height/16d)))
+        return (img.getRGB(x,y)>>>24)!=0
+    }
+    static int index(int x,int y,int z){return (y*N+z)*N+x}
+    static int grid(double p){return Math.max(0,Math.min(N-1,(int)Math.floor(p*N/16d)))}
+    static void raster(BitSet cells,Map element,Map variant,String dir,Map face,BufferedImage img) {
+        List lo=element.from,hi=element.to
+        List uv=face.uv ?: defaultUV(dir,lo,hi)
+        if(uv.size()!=4 || uv.any{it<0||it>16}) throw new IllegalArgumentException('UV fora da textura')
+        int rotation=(face.rotation?:0) as int
+        // Amostras subtexel. As células ocupadas seguem o plano girado em degraus finos.
+        int samples=64
+        for(int v=0;v<samples;v++) for(int u=0;u<samples;u++) {
+            double s=(u+.5d)/samples,t=(v+.5d)/samples
+            if(!opaque(img,uv,rotation,s,t)) continue
+            double[] p=transform(facePoint(dir,lo,hi,s,t),element,variant)
+            if(p.any{!Double.isFinite(it)||it<-.001d||it>16.001d})
+                throw new IllegalArgumentException('Plano fora do bloco')
+            cells.set(index(grid(p[0]),grid(p[1]),grid(p[2])))
+        }
+    }
+    static BitSet model(ZipFile zip,Map variant,Map images) {
+        if(variant.uvlock || (variant.z?:0)!=0 || !((variant.x?:0) in [0,90,180,270]) || !((variant.y?:0) in [0,90,180,270]))
+            throw new IllegalArgumentException('Variante não suportada')
+        Map data=HtcPanelCompiler.resolveModel(zip,(String)variant.model)
+        if(!(data.elements instanceof List)||!data.elements||data.elements.size()>16)
+            throw new IllegalArgumentException('Modelo não suportado')
+        BitSet cells=new BitSet(N*N*N)
+        for(Map e:data.elements) {
+            List lo=e.from,hi=e.to
+            if(lo.size()!=3||hi.size()!=3||lo.any{it<0}||hi.any{it>16})
+                throw new IllegalArgumentException('Limites fora do bloco')
+            List size=(0..2).collect{hi[it]-lo[it]}
+            int axis=size.indexOf(size.min())
+            if(size[axis]>1 || size.count{it>1}!=2)
+                throw new IllegalArgumentException('Elemento não planar')
+            List dirs=[['west','east'],['down','up'],['north','south']][axis]
+            boolean seen=false
+            for(String dir:dirs) {
+                Map face=(Map)e.faces[dir]
+                if(!face) continue
+                seen=true
+                BufferedImage image=HtcPanelCompiler.texture(zip,(Map)data.textures,(String)face.texture,images)
+                raster(cells,e,variant,dir,face,image)
+            }
+            if(!seen) throw new IllegalArgumentException('Plano sem face larga')
+        }
+        if(cells.isEmpty()) throw new IllegalArgumentException('Modelo sem pixels sólidos')
+        return cells
+    }
+    static BitSet choices(ZipFile zip,Object value,Map images,Map cache) {
+        List variants=value instanceof List?(List)value:[value]
+        BitSet common=null
+        for(Object v:variants) {
+            if(!(v instanceof Map)) throw new IllegalArgumentException('Variante inválida')
+            String key=JsonOutput.toJson(v)
+            if(!cache.containsKey(key)) cache[key]=model(zip,(Map)v,images)
+            BitSet next=(BitSet)cache[key]
+            if(common!=null&&!common.equals(next)) throw new IllegalArgumentException('Geometria aleatória diferente')
+            common=next
+        }
+        if(common==null) throw new IllegalArgumentException('Variantes vazias')
+        return common
+    }
+    // Fusão gulosa dos voxels ocupados em cuboides disjuntos.
+    static List boxes(BitSet cells) {
+        BitSet left=(BitSet)cells.clone()
+        def result=[]
+        for(int i=left.nextSetBit(0);i>=0;i=left.nextSetBit(i+1)) {
+            int x=i%N,z=(int)(i/N)%N,y=(int)(i/(N*N))
+            int ex=x+1,ey=y+1,ez=z+1
+            while(ex<N&&left.get(index(ex,y,z))) ex++
+            while(ez<N&&(x..<ex).every{left.get(index(it,y,ez))}) ez++
+            while(ey<N&&(z..<ez).every{zz->(x..<ex).every{xx->left.get(index(xx,ey,zz))}}) ey++
+            for(int yy=y;yy<ey;yy++) for(int zz=z;zz<ez;zz++)
+                left.clear(index(x,yy,zz),index(x,yy,zz)+ex-x)
+            result.add([x,y,z,ex,ey,ez])
+        }
+        if(result.size()>512) throw new IllegalArgumentException('Limite de complexidade')
+        return result
+    }
+    static String selector(Map when) {
+        if(!when.every{k,v->k==~ /[a-z_]+/ && v.toString()==~ /[a-z0-9_]+/})
+            throw new IllegalArgumentException('Condição multipart complexa')
+        return when.collect{k,v->k+'='+v}.sort().join(',')
+    }
+    static Map compile(ZipFile zip) {
+        def rows=[],unsupported=[]
+        Map images=[:],cache=[:]
+        for(String id:PLANTS.sort()) {
+            String file='assets/minecraft/blockstates/'+id+'.json'
+            if(zip.getEntry(file)==null) continue
+            def local=[]
+            try {
+                Map state=(Map)HtcPanelCompiler.json(zip,file)
+                if(state.variants instanceof Map) {
+                    state.variants.each{k,v->
+                        local.add('minecraft:'+id+'|'+k+'|'+boxes(choices(zip,v,images,cache)).collect{it.join(',')}.join(';'))
+                    }
+                } else if(state.multipart instanceof List) {
+                    for(Map part:state.multipart) {
+                        String key=selector((Map)(part.when?:[:]))
+                        local.add('minecraft:'+id+'|'+key+'|'+boxes(choices(zip,part.apply,images,cache)).collect{it.join(',')}.join(';'))
+                    }
+                } else throw new IllegalArgumentException('Blockstate não suportado')
+                rows.addAll(local)
+            } catch(IllegalArgumentException e) {unsupported.add(id+' ('+e.message+')')}
+        }
+        return [rows:rows,unsupported:unsupported]
+    }
+}
+
 // Busca apenas instalações/caches conhecidos, sem novo download. Um JAR explícito tem prioridade.
 def mcVersion = rootProject.minecraft_version.toString()
 def outputDir = layout.buildDirectory.dir('generated/htcPanelResources')
@@ -315,6 +510,11 @@ tasks.register('generatePanelGeometry') {
                 alpha.setText(bits.toString(),'UTF-8')
             }
         }
+        Map plants=new ZipFile(source).withCloseable{HtcPlantCompiler.compile(it)}
+        outputDir.get().file('htc/plant-shapes.txt').asFile.setText(
+            '# HTC vegetation v1; grade 32\n'+plants.rows.join('\n')+'\n','UTF-8')
+        logger.lifecycle('HTC: '+plants.rows.size()+' regras de vegetação geradas.')
+        if(plants.unsupported) logger.warn('HTC: vegetação com fallback vanilla: '+plants.unsupported)
         logger.lifecycle('HTC: '+result.renderModels.size()+' modelos de painel com faces internas gerados.')
         logger.lifecycle('HTC: '+result.rows.size()+' estados com recortes; '+result.variants+' variantes examinadas. Fonte: '+source)
         if(result.unsupported) logger.warn('HTC: fallback vanilla em modelos não suportados: '+result.unsupported)
@@ -357,3 +557,26 @@ tasks.register('panelGeometryTest') {
     }
 }
 tasks.named('check') { dependsOn 'panelGeometryTest' }
+
+tasks.register('plantGeometryTest') {
+    doLast {
+        BufferedImage image=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB)
+        for(int y=4;y<12;y++) for(int x=7;x<9;x++) image.setRGB(x,y,0xff227744 as int)
+        Map element=[from:[0,0,8],to:[16,16,8]]
+        BitSet cells=new BitSet()
+        HtcPlantCompiler.raster(cells,element,[:],'south',[:],image)
+        assert cells.get(HtcPlantCompiler.index(15,15,16))
+        assert !cells.get(HtcPlantCompiler.index(1,15,16))
+        assert cells.cardinality()==64
+        def boxes=HtcPlantCompiler.boxes(cells)
+        assert boxes==[[14,8,16,18,24,17]]
+        BitSet rotated=new BitSet()
+        HtcPlantCompiler.raster(rotated,element,[y:90],'south',[:],image)
+        assert rotated.get(HtcPlantCompiler.index(16,15,15))
+        assert !rotated.get(HtcPlantCompiler.index(1,15,16))
+        assert HtcPlantCompiler.selector([north:'true',up:'false'])=='north=true,up=false'
+        assert !HtcPlantCompiler.PLANTS.any{it.endsWith('_leaves')}
+        logger.lifecycle('HTC: máscara de vegetação, vazios, rotação e fusão de voxels validados.')
+    }
+}
+tasks.named('check') { dependsOn 'plantGeometryTest' }
