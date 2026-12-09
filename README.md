@@ -6,7 +6,7 @@ by HS_Artist
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.9.0-dev — experimental
+## 0.9.1-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -31,6 +31,8 @@ Para desativar a integração do dragão, use `-Dhtc.preciseDragon=false` em amb
 Validação relatada da 0.7.0: hitbox do dragão funcional; faces internas dos painéis ainda não apareciam. Validação relatada da 0.8.0: todas as portas e alçapões testados, exceto a porta de cerejeira com recorte parcial. A 0.8.1 remove a borda artificial na junção das metades da cerejeira e usa limiar alfa de cutout de 128 apenas nessa porta; teste pendente.
 
 Correções 0.8.1: partículas de destruição de vegetação retornam à forma vanilla; seleção detalhada permanece. Gerador aceita cuboides e planos mistos, texturas animadas de 16 pixels de largura (união de quadros), estados de crescimento e alternativas de modelos (união conservadora). Lista ampliada: flores, pétalas, fungos, culturas, ganchos, tochas e alavancas. Modelos não suportados continuam vanilla; cobertura efetiva deve ser conferida no log. Folhas inalteradas.
+
+Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram pixels na junção. A 0.9.1 consulta a máscara da outra metade e gera apenas as faces expostas entre as duas, sem fechar os vãos. Flores rasteiras: condições multipart com alternativas de quantidade e caules rotacionados a partir de coordenadas locais fora do bloco. Gancho: extrusão do anel pelo alfa, haste/base sólidas sem casca adicional, fio limitado ao bloco. Seleção apenas; folhas e partículas permanecem inalteradas. Teste no jogo pendente.
 
 ## Desenvolvimento
 
