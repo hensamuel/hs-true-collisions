@@ -410,7 +410,7 @@ class HtcPlantCompiler {
             if(lo.size()!=3||hi.size()!=3||lo.any{it<0}||hi.any{it>16})
                 throw new IllegalArgumentException('Limites fora do bloco')
             List size=(0..2).collect{hi[it]-lo[it]}
-            if(size.any{it<0}||size.count{it>0}<2) throw new IllegalArgumentException('Elemento degenerado')
+            if (size.any { it < 0 } || (size.count { it > 0 }) < 2) throw new IllegalArgumentException('Elemento degenerado')
             int axis=size.indexOf(size.min())
             List dirs = size[axis] <= 1 ? ([['west', 'east'], ['down', 'up'], ['north', 'south']][axis]) : (['west', 'east', 'down', 'up', 'north', 'south'])
             boolean seen=false,allOpaque=true
@@ -433,7 +433,7 @@ class HtcPlantCompiler {
         return cells
     }
     static BitSet choices(ZipFile zip,Object value,Map images,Map cache) {
-        List variants=value instanceof List?(List)value:[value]
+        List variants = (value instanceof List) ? (List)value : [value]
         BitSet common=null
         for(Object v:variants) {
             if(!(v instanceof Map)) throw new IllegalArgumentException('Variante inválida')
