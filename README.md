@@ -6,13 +6,14 @@ by HS_Artist
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.8.1-dev — experimental
+## 0.9.0-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
 - Muros vanilla: colisão física usa a forma de seleção, incluindo conexões e alturas.
 - Portões abertos e fechados: postes, folhas, barras e vãos, com 16 combinações de direção, abertura e encaixe no muro. Abertos têm colisão física vazia, igual ao vanilla, mas mantêm a seleção detalhada.
 - Captura experimental dos volumes do modelo base animado no cliente para mobs que usam LivingEntityRenderer, sem lista fixa: mira e F3+B utilizam os cubos visíveis, pivôs hierárquicos, rotação nos três eixos, escala e deformações reais. Inclui modelos de filhotes quando capturados. Cache local temporário; fallback para perfis anteriores.
+- Jogadores: captura do modelo base animado clássico/slim para F3+B e seleção cliente, excluindo a camada cosmética da skin. Perfil comum experimental de seis partes para flechas e ataques por raio quando em pé/agachado, sem itens nas mãos, sem balanço de ataque nem transição de nado; o servidor usa braços clássicos conservadores e fallback vanilla nas demais poses. Não modifica física, atributos, alcance ou dano por membro. Desative com `-Dhtc.precisePlayers=false` em ambos os lados; `-Dhtc.playerCombatProfile=false` desliga somente o perfil comum.
 - Cabeças de humanoides: exclui a peça decorativa hat e seus descendentes (incluindo a aba do chapéu de aldeões), mantendo nariz e outras partes anatômicas.
 - Ender Dragon: a aproximação laranja da 0.6.0 foi rejeitada após comparação visual. No singleplayer, mira, flechas e ataques por raio usam uma instância separada do modelo vanilla, avaliada com histórico de voo e dados do tick da entidade no próprio mundo. O servidor integrado não usa geometria capturada da renderização cliente. Em servidor dedicado/remoto, os alvos vanilla permanecem como fallback. F3+B padrão: ciano = volumes da avaliação de combate local por tick, quando disponíveis. Se o avaliador não estiver ativo, mantém a visualização vanilla e a captura interpolada ciano, quando disponível.
 - Servidor e projéteis: perfis aproximados de Creeper, zumbi, husk, esqueleto, stray, bogged, porco, vaca, coguvaca, ovelha, galinha em terra e Enderman adultos; demais estados/mobs usam AABB. Nenhuma geometria enviada pelo cliente é aceita como autoridade.

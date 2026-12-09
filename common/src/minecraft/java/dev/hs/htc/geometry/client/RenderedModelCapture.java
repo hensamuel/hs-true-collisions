@@ -5,6 +5,8 @@ import dev.hs.htc.geometry.AffineVolume;
 import dev.hs.htc.geometry.AlphaMaskedAffineBuilder;
 import dev.hs.htc.geometry.MobGeometry.Point;
 import dev.hs.htc.geometry.RenderedMobGeometry;
+import dev.hs.htc.geometry.PlayerHitboxes;
+import net.minecraft.world.entity.player.Player;
 import dev.hs.htc.mixin.client.ModelPartAccessor;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -29,7 +31,7 @@ public final class RenderedModelCapture {
     private static final int MAX_VOLUMES=2048;
     private static final int MAX_MOB_VOLUMES=256;
     public static synchronized void associate(EntityRenderState state,Entity entity) {
-        if(RenderedMobGeometry.ENABLED && (entity instanceof Mob || entity instanceof EnderDragon) && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
+        if(RenderedMobGeometry.ENABLED && (entity instanceof Mob || entity instanceof EnderDragon || (entity instanceof Player player && PlayerHitboxes.eligible(player))) && entity.level().isClientSide() && (!(entity instanceof net.minecraft.world.entity.monster.Creeper) || Boolean.parseBoolean(System.getProperty("htc.preciseCreeper","true"))))
             OWNERS.put(state,new WeakReference<>(entity));
     }
     private static synchronized Entity owner(EntityRenderState state) {
@@ -39,7 +41,7 @@ public final class RenderedModelCapture {
                                Matrix4f base,PoseStack actual,Vec3 renderOffset) {
         Entity entity=owner(state);
         if(entity==null||base==null) return;
-        if(state.isInvisible||!entity.isAlive()) {RenderedMobGeometry.put(entity,List.of());return;}
+        if(state.isInvisible||!entity.isAlive()||(entity instanceof Player player&&!PlayerHitboxes.eligible(player))) {RenderedMobGeometry.put(entity,List.of());return;}
         // Remove a transformação da câmera; conserva todas as transformações do renderer.
         Matrix4f relative=new Matrix4f(base).invert().mul(actual.last().pose());
         PoseStack local=new PoseStack();
@@ -51,15 +53,16 @@ public final class RenderedModelCapture {
             PoseStack local,Point offset,boolean dragon) {
         model.setupAnim(state);
         var result=new ArrayList<AffineVolume>();
-        visit(model.root(),local,"root",result,offset,0,dragon);
+        boolean player=model instanceof net.minecraft.client.model.player.PlayerModel;
+        visit(model.root(),local,"root",result,offset,0,dragon,player);
         return result.size()>=(dragon?MAX_VOLUMES:MAX_MOB_VOLUMES)?List.of():List.copyOf(result);
     }
     private static Point transform(Matrix4f matrix,float x,float y,float z) {
         Vector3f v=matrix.transformPosition(new Vector3f(x/16f,y/16f,z/16f));
         return new Point(v.x,v.y,v.z);
     }
-    private static void visit(ModelPart part,PoseStack stack,String path,List<AffineVolume> result,Point offset,int depth,boolean dragon) {
-        if(!part.visible||depth>64||result.size()>=(dragon?MAX_VOLUMES:MAX_MOB_VOLUMES)||ModelPartPolicy.decorativeHead(path)) return;
+    private static void visit(ModelPart part,PoseStack stack,String path,List<AffineVolume> result,Point offset,int depth,boolean dragon,boolean player) {
+        if(!part.visible||depth>64||result.size()>=(dragon?MAX_VOLUMES:MAX_MOB_VOLUMES)||ModelPartPolicy.decorativeHead(path)||(player&&ModelPartPolicy.playerOverlay(path))) return;
         stack.pushPose();
         try {
             part.translateAndRotate(stack);
@@ -114,7 +117,7 @@ public final class RenderedModelCapture {
                 }
             }
             for(var child:data.htc$children().entrySet())
-                visit(child.getValue(),stack,path+"/"+child.getKey(),result,offset,depth+1,dragon);
+                visit(child.getValue(),stack,path+"/"+child.getKey(),result,offset,depth+1,dragon,player);
         } finally {stack.popPose();}
     }
 }

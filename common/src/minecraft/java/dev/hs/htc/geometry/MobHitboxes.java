@@ -46,6 +46,7 @@ public final class MobHitboxes {
     }
     private static MobGeometry.Point point(Vec3 p) {return new MobGeometry.Point(p.x,p.y,p.z);}
     public static Snapshot snapshot(Entity entity) {
+        if(entity instanceof net.minecraft.world.entity.player.Player player) return PlayerHitboxes.snapshot(player);
         var model=model(entity);
         if(model==null || !(entity instanceof Mob mob)) return null;
         double scale=mob.getScale();
