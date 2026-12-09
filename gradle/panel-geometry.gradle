@@ -412,7 +412,7 @@ class HtcPlantCompiler {
             List size=(0..2).collect{hi[it]-lo[it]}
             if(size.any{it<0}||size.count{it>0}<2) throw new IllegalArgumentException('Elemento degenerado')
             int axis=size.indexOf(size.min())
-            List dirs=size[axis]<=1?[['west','east'],['down','up'],['north','south']][axis]:['west','east','down','up','north','south']
+            List dirs = size[axis] <= 1 ? ([['west', 'east'], ['down', 'up'], ['north', 'south']][axis]) : (['west', 'east', 'down', 'up', 'north', 'south'])
             boolean seen=false,allOpaque=true
             def faces=[]
             for(String dir:dirs) {
