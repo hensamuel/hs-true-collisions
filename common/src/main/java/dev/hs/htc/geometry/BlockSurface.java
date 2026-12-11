@@ -40,6 +40,52 @@ public final class BlockSurface {
         }
         return (mask[texel(v0+y*(v1-v0))]&(1<<texel(u0+x*(u1-u0))))!=0;
     }
+    @FunctionalInterface public interface EdgeConsumer {void edge(Point a,Point b);}
+    // Divide o plano nos limites reais dos texels, inclusive UV parcial/espelhado.
+    private static double[] cuts(double a,double b) {
+        var result=new java.util.TreeSet<Double>();
+        result.add(0d);result.add(1d);
+        if(Math.abs(b-a)>1e-12) for(int i=0;i<=16;i++) {
+            double t=(i-a)/(b-a);
+            if(t>1e-10&&t<1-1e-10) result.add(t);
+        }
+        return result.stream().mapToDouble(Double::doubleValue).toArray();
+    }
+    private Point at(double s,double t){return o.plus(u.times(s)).plus(v.times(t));}
+    private static void clippedEdge(Point a,Point b,EdgeConsumer out) {
+        Point d=b.minus(a);
+        double[] start={a.x(),a.y(),a.z()},delta={d.x(),d.y(),d.z()};
+        double low=0,high=1;
+        for(int i=0;i<3;i++) {
+            if(Math.abs(delta[i])<1e-12) {
+                if(start[i]<-1e-7||start[i]>1+1e-7) return;
+            } else {
+                double p=-start[i]/delta[i],q=(1-start[i])/delta[i];
+                low=Math.max(low,Math.min(p,q));high=Math.min(high,Math.max(p,q));
+                if(low>=high) return;
+            }
+        }
+        out.edge(a.plus(d.times(low)),a.plus(d.times(high)));
+    }
+    public void edges(EdgeConsumer out) {
+        double[] sx,ty;
+        switch(rotation) {
+            case 90 -> {sx=cuts(v1,v0);ty=cuts(u0,u1);}
+            case 180 -> {sx=cuts(u1,u0);ty=cuts(v1,v0);}
+            case 270 -> {sx=cuts(v0,v1);ty=cuts(u1,u0);}
+            default -> {sx=cuts(u0,u1);ty=cuts(v0,v1);}
+        }
+        int nx=sx.length-1,ny=ty.length-1;
+        boolean[][] solid=new boolean[ny][nx];
+        for(int y=0;y<ny;y++) for(int x=0;x<nx;x++)
+            solid[y][x]=visible((sx[x]+sx[x+1])*.5,(ty[y]+ty[y+1])*.5);
+        for(int y=0;y<ny;y++) for(int x=0;x<nx;x++) if(solid[y][x]) {
+            if(x==0||!solid[y][x-1]) clippedEdge(at(sx[x],ty[y]),at(sx[x],ty[y+1]),out);
+            if(x==nx-1||!solid[y][x+1]) clippedEdge(at(sx[x+1],ty[y]),at(sx[x+1],ty[y+1]),out);
+            if(y==0||!solid[y-1][x]) clippedEdge(at(sx[x],ty[y]),at(sx[x+1],ty[y]),out);
+            if(y==ny-1||!solid[y+1][x]) clippedEdge(at(sx[x],ty[y+1]),at(sx[x+1],ty[y+1]),out);
+        }
+    }
     public record Hit(double fraction,int side){}
     public Hit intersect(Point from,Point to) {
         Point d=to.minus(from);

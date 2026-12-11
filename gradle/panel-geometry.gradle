@@ -489,7 +489,7 @@ class HtcPlantCompiler {
             // As quatro paredes internas do anel são redundantes quando
             // o volume já foi extrudado da máscara alfa de up/down.
             if(hook && size[axis]==0 && e.faces.values().every{it.texture=='#hook'}) continue
-            List dirs = size[axis] <= 1 ? ([['west', 'east'], ['down', 'up'], ['north', 'south']][axis]) : (['west', 'east', 'down', 'up', 'north', 'south'])
+            List dirs = size[axis] == 0 ? ([['west', 'east'], ['down', 'up'], ['north', 'south']][axis]) : (['west', 'east', 'down', 'up', 'north', 'south'])
             boolean seen=false,allOpaque=true
             def faces=[]
             for(String dir:dirs) {
@@ -503,16 +503,20 @@ class HtcPlantCompiler {
             if(!seen) throw new IllegalArgumentException('Elemento sem faces válidas')
             // Cuboides opacos são preenchidos; planos recortados e faces vazadas
             // conservam a máscara. Uma peça sólida muito fina mantém sua superfície.
-            boolean ring=hook && axis==1 && size.every{it>0} &&
-                faces.size()==2 && faces.every{it.face.texture=='#hook'}
+            List ringFaces=faces.findAll{it.dir in ['up','down'] && it.face.texture=='#hook'}
+            boolean ring=hook && axis==1 && size.every{it>0} && ringFaces.size()==2
             if(ring) {
-                rasterSolid(cells,e,variant,faces)
+                rasterSolid(cells,e,variant,ringFaces)
             } else if(hook && size.every{it>0} && faces.every{it.face.texture=='#wood'} &&
                 faces.every{fullyOpaque((BufferedImage)it.image,e,(String)it.dir,(Map)it.face)}) {
                 // Base e haste sólidas: sem camada adicional na fronteira dos voxels.
                 rasterSolid(cells,e,variant)
             } else {
-                if(allOpaque && size.every{it>0} && faces.size()==6) rasterSolid(cells,e,variant)
+                if(allOpaque && size.every{it>0} && faces.size()==6) {
+                    BitSet solid=new BitSet(N*N*N)
+                    rasterSolid(solid,e,variant)
+                    if(!solid.isEmpty()) {cells.or(solid);continue}
+                }
                 for(Map surface:faces) {
                     // Alguns modelos, como pitcher_plant, atravessam a fronteira do bloco.
                     // A forma de seleção é limitada à célula proprietária.

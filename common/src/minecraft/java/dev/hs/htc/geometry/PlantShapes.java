@@ -128,6 +128,11 @@ public final class PlantShapes {
         return shape;
     }
     public static Exact exact(VoxelShape shape) {return EXACT_ENABLED?EXACT.get(shape):null;}
+    public static void edges(Exact exact,Shapes.DoubleLineConsumer consumer) {
+        Vec3 offset=exact.offset();
+        for(BlockSurface face:exact.surfaces()) face.edges((a,b)->consumer.consume(
+            a.x()+offset.x,a.y()+offset.y,a.z()+offset.z,b.x()+offset.x,b.y()+offset.y,b.z()+offset.z));
+    }
     public static BlockHitResult clip(Exact exact,Vec3 from,Vec3 to,BlockPos pos) {
         Vec3 offset=exact.offset();
         Point a=new Point(from.x-pos.getX()-offset.x,from.y-pos.getY()-offset.y,from.z-pos.getZ()-offset.z);

@@ -61,3 +61,10 @@ tasks.register('playerGeometryTest', JavaExec) {
     mainClass='dev.hs.htc.geometry.PlayerGeometryTest'
 }
 tasks.named('check') { dependsOn playerGeometryTest }
+
+tasks.register('blockSurfaceTest', JavaExec) {
+    dependsOn testClasses
+    classpath=sourceSets.test.runtimeClasspath
+    mainClass='dev.hs.htc.geometry.BlockSurfaceTest'
+}
+tasks.named('check') { dependsOn blockSurfaceTest }

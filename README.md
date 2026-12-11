@@ -36,7 +36,7 @@ Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram
 
 ## 0.10.0-dev — seleção por faces e contenção
 
-- Seleção experimental por interseção de raio com faces transformadas e máscara alfa (limiar 128). A grade de caixas continua sendo usada no contorno vanilla; física dos novos blocos não é alterada. `-Dhtc.exactBlockRay=false` restaura a seleção pela grade.
+- Seleção experimental por interseção de raio com faces transformadas e máscara alfa (limiar 128). O hook de arestas do VoxelShape emite o contorno dos pixels no plano real, sem degraus de voxel quando o renderizador usa forAllEdges. A grade de caixas continua disponível como fallback; física dos novos blocos não é alterada. `-Dhtc.exactBlockRay=false` restaura a seleção pela grade.
 - Lista ampliada: espinhos de enxofre, espeleotemas pontiagudos, ametista (todos os tamanhos), dripleaf, correntes de ferro/cobre, barras, escadas, velas, lanternas, vasos, hastes e outras plantas. Pitcher plant/crop: aceita superfícies que ultrapassam a célula, recortadas à célula proprietária. Cobertura efetiva depende dos modelos e do log de geração.
 - Variantes aleatórias: interseção conservadora da grade, raycast exato somente se as faces coincidirem; se não houver interseção, fallback vanilla. Texturas animadas usam pixels presentes em todos os quadros. Não resolve ainda resource packs personalizados.
 - Cercas, muros e portões fechados: redução da altura de colisão somente no contexto de jogador. Mobs e consultas sem entidade mantêm a barreira vanilla; portões abertos continuam transitáveis. Validação em jogo e nos três loaders pendente.
