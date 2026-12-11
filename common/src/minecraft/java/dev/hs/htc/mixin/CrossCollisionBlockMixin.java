@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,7 +43,15 @@ abstract class CrossCollisionBlockMixin {
         return shapes;
     }
 
-    @Inject(method = {"getCollisionShape", "getShape"}, at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getCollisionShape", at = @At("HEAD"), cancellable = true)
+    private void htc$playerCollision(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
+        // Contexto vazio (cache/pathfinding), mobs, montarias: altura vanilla.
+        if(context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player)
+            htc$preciseFence(state,level,pos,context,cir);
+    }
+
+    @Inject(method = "getShape", at = @At("HEAD"), cancellable = true)
     private void htc$preciseFence(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
         if (!HTC_ENABLED || state.getBlock().getClass() != FenceBlock.class) return;

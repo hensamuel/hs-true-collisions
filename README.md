@@ -6,7 +6,7 @@ by HS_Artist
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.9.1-dev — experimental
+## 0.10.0-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -33,6 +33,13 @@ Validação relatada da 0.7.0: hitbox do dragão funcional; faces internas dos p
 Correções 0.8.1: partículas de destruição de vegetação retornam à forma vanilla; seleção detalhada permanece. Gerador aceita cuboides e planos mistos, texturas animadas de 16 pixels de largura (união de quadros), estados de crescimento e alternativas de modelos (união conservadora). Lista ampliada: flores, pétalas, fungos, culturas, ganchos, tochas e alavancas. Modelos não suportados continuam vanilla; cobertura efetiva deve ser conferida no log. Folhas inalteradas.
 
 Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram pixels na junção. A 0.9.1 consulta a máscara da outra metade e gera apenas as faces expostas entre as duas, sem fechar os vãos. Flores rasteiras: condições multipart com alternativas de quantidade e caules rotacionados a partir de coordenadas locais fora do bloco. Gancho: extrusão do anel pelo alfa, haste/base sólidas sem casca adicional, fio limitado ao bloco. Seleção apenas; folhas e partículas permanecem inalteradas. Teste no jogo pendente.
+
+## 0.10.0-dev — seleção por faces e contenção
+
+- Seleção experimental por interseção de raio com faces transformadas e máscara alfa (limiar 128). A grade de caixas continua sendo usada no contorno vanilla; física dos novos blocos não é alterada. `-Dhtc.exactBlockRay=false` restaura a seleção pela grade.
+- Lista ampliada: espinhos de enxofre, espeleotemas pontiagudos, ametista (todos os tamanhos), dripleaf, correntes de ferro/cobre, barras, escadas, velas, lanternas, vasos, hastes e outras plantas. Pitcher plant/crop: aceita superfícies que ultrapassam a célula, recortadas à célula proprietária. Cobertura efetiva depende dos modelos e do log de geração.
+- Variantes aleatórias: interseção conservadora da grade, raycast exato somente se as faces coincidirem; se não houver interseção, fallback vanilla. Texturas animadas usam pixels presentes em todos os quadros. Não resolve ainda resource packs personalizados.
+- Cercas, muros e portões fechados: redução da altura de colisão somente no contexto de jogador. Mobs e consultas sem entidade mantêm a barreira vanilla; portões abertos continuam transitáveis. Validação em jogo e nos três loaders pendente.
 
 ## Desenvolvimento
 

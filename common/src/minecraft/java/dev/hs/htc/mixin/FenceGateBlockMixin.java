@@ -7,6 +7,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,7 +43,9 @@ abstract class FenceGateBlockMixin {
             cir.setReturnValue(Shapes.empty());
             return;
         }
-        htc$gate(state,level,pos,context,cir);
+        // Portão fechado mantém a contenção vanilla para mobs.
+        if(context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player)
+            htc$gate(state,level,pos,context,cir);
     }
     @Inject(method="getShape", at=@At("HEAD"), cancellable=true)
     private void htc$gate(BlockState state, BlockGetter level, BlockPos pos,

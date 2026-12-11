@@ -4,6 +4,12 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.WeakHashMap;
+import dev.hs.htc.geometry.MobGeometry.Point;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +27,13 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class PlantShapes {
     private static final Logger LOG=Logger.getLogger("HTC");
     private static final boolean ENABLED=Boolean.parseBoolean(System.getProperty("htc.precisePlants","true"));
-    private record Rule(Map<String,String> when,VoxelShape shape){}
+    private record Rule(Map<String,String> when,VoxelShape shape,List<BlockSurface> surfaces){}
+    private record Selection(VoxelShape shape,List<BlockSurface> surfaces){}
+    public record Exact(List<BlockSurface> surfaces,Vec3 offset){}
+    private static final Map<VoxelShape,Exact> EXACT=Collections.synchronizedMap(new WeakHashMap<>());
+    private static final boolean EXACT_ENABLED=Boolean.parseBoolean(System.getProperty("htc.exactBlockRay","true"));
     private static final Map<String,List<Rule>> DATA=load();
-    private static final Map<BlockState,Optional<VoxelShape>> CACHE=new ConcurrentHashMap<>();
+    private static final Map<BlockState,Optional<Selection>> CACHE=new ConcurrentHashMap<>();
     private PlantShapes(){}
     private static final ThreadLocal<Boolean> VANILLA_OUTLINE=new ThreadLocal<>();
     /** Partículas de quebra usam a forma original, não uma emissão por microcaixa. */
@@ -43,7 +53,7 @@ public final class PlantShapes {
                 while((line=reader.readLine())!=null) {
                     if(line.isBlank()||line.startsWith("#")) continue;
                     String[] fields=line.split("\\|",-1);
-                    if(fields.length!=3||!fields[0].startsWith("minecraft:")||fields[0].endsWith("_leaves"))
+                    if(fields.length!=4||!fields[0].startsWith("minecraft:")||fields[0].endsWith("_leaves"))
                         throw new IllegalArgumentException("Regra de vegetação inválida");
                     Map<String,String> conditions=new HashMap<>();
                     if(!fields[1].isEmpty()) for(String condition:fields[1].split(",")) {
@@ -66,7 +76,13 @@ public final class PlantShapes {
                         shape=Shapes.or(shape,Shapes.box(a[0]/32d,a[1]/32d,a[2]/32d,a[3]/32d,a[4]/32d,a[5]/32d));
                     }
                     if(shape.isEmpty()) throw new IllegalArgumentException("Geometria vazia");
-                    result.computeIfAbsent(fields[0],k->new ArrayList<>()).add(new Rule(Map.copyOf(conditions),shape));
+                    List<BlockSurface> surfaces=new ArrayList<>();
+                    if(!fields[3].equals("-")) {
+                        String[] faces=fields[3].split(";");
+                        if(faces.length>384) throw new IllegalArgumentException("Limite de faces");
+                        for(String face:faces) surfaces.add(BlockSurface.parse(face));
+                    }
+                    result.computeIfAbsent(fields[0],k->new ArrayList<>()).add(new Rule(Map.copyOf(conditions),shape,List.copyOf(surfaces)));
                 }
             }
             result.replaceAll((k,v)->List.copyOf(v));
@@ -80,13 +96,18 @@ public final class PlantShapes {
     private static <T extends Comparable<T>> String value(BlockState state,Property<T> prop) {
         return prop.getName(state.getValue(prop));
     }
-    private static Optional<VoxelShape> lookup(BlockState state,List<Rule> rules) {
+    private static Optional<Selection> lookup(BlockState state,List<Rule> rules) {
         Map<String,String> props=new HashMap<>();
         for(Property<?> p:state.getProperties()) props.put(p.getName(),value(state,p));
         VoxelShape shape=Shapes.empty();
-        for(Rule rule:rules) if(rule.when().entrySet().stream().allMatch(e->e.getValue().equals(props.get(e.getKey()))))
+        List<BlockSurface> surfaces=new ArrayList<>();
+        boolean exact=true;
+        for(Rule rule:rules) if(rule.when().entrySet().stream().allMatch(e->e.getValue().equals(props.get(e.getKey())))) {
             shape=Shapes.or(shape,rule.shape());
-        return shape.isEmpty()?Optional.empty():Optional.of(shape);
+            if(rule.surfaces().isEmpty()) exact=false;
+            else surfaces.addAll(rule.surfaces());
+        }
+        return shape.isEmpty()?Optional.empty():Optional.of(new Selection(shape,exact?List.copyOf(surfaces):List.of()));
     }
     public static VoxelShape refine(BlockState state,BlockPos pos,VoxelShape original) {
         if(DATA.isEmpty()||original.isEmpty()||Boolean.TRUE.equals(VANILLA_OUTLINE.get())) return original;
@@ -99,6 +120,29 @@ public final class PlantShapes {
         }
         if(cached.isEmpty()) return original;
         var offset=state.getOffset(pos);
-        return offset.x==0&&offset.y==0&&offset.z==0?cached.get():cached.get().move(offset.x,offset.y,offset.z);
+        Selection selection=cached.get();
+        VoxelShape shape=offset.x==0&&offset.y==0&&offset.z==0?selection.shape():selection.shape().move(offset.x,offset.y,offset.z);
+        // Não registra singletons vanilla compartilhados.
+        if(EXACT_ENABLED && !selection.surfaces().isEmpty() && shape!=Shapes.block())
+            EXACT.put(shape,new Exact(selection.surfaces(),offset));
+        return shape;
+    }
+    public static Exact exact(VoxelShape shape) {return EXACT_ENABLED?EXACT.get(shape):null;}
+    public static BlockHitResult clip(Exact exact,Vec3 from,Vec3 to,BlockPos pos) {
+        Vec3 offset=exact.offset();
+        Point a=new Point(from.x-pos.getX()-offset.x,from.y-pos.getY()-offset.y,from.z-pos.getZ()-offset.z);
+        Point b=new Point(to.x-pos.getX()-offset.x,to.y-pos.getY()-offset.y,to.z-pos.getZ()-offset.z);
+        BlockSurface.Hit best=null;
+        for(BlockSurface face:exact.surfaces()) {
+            BlockSurface.Hit hit=face.intersect(a,b);
+            if(hit!=null&&(best==null||hit.fraction()<best.fraction())) best=hit;
+        }
+        if(best==null) return null;
+        Direction side=switch(best.side()) {
+            case 0 -> Direction.WEST; case 1 -> Direction.EAST;
+            case 2 -> Direction.DOWN; case 3 -> Direction.UP;
+            case 4 -> Direction.NORTH; default -> Direction.SOUTH;
+        };
+        return new BlockHitResult(from.add(to.subtract(from).scale(best.fraction())),side,pos,false);
     }
 }

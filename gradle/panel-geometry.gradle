@@ -44,10 +44,14 @@ class HtcPanelCompiler {
                 (!allowAnimation && image.height!=16))
                 throw new IllegalArgumentException('Textura fora da resolução vanilla de 16x16')
             if(image.height>16) {
-                // União das máscaras dos quadros da animação: evita seleção piscando.
+                // Interseção: nunca seleciona um texel invisível em algum quadro.
                 BufferedImage merged=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB)
-                for(int y=0;y<image.height;y++) for(int x=0;x<16;x++)
-                    if((image.getRGB(x,y)>>>24)!=0) merged.setRGB(x,y%16,image.getRGB(x,y))
+                for(int y=0;y<16;y++) for(int x=0;x<16;x++) {
+                    boolean visible=true
+                    for(int frame=0;frame<image.height/16;frame++)
+                        if((image.getRGB(x,y+frame*16)>>>24)<128) {visible=false;break}
+                    if(visible) merged.setRGB(x,y,image.getRGB(x,y))
+                }
                 image=merged
             }
             images[cacheKey] = image
@@ -323,6 +327,10 @@ class HtcPlantCompiler {
         'hanging_roots nether_sprouts crimson_roots warped_roots pale_hanging_moss short_dry_grass tall_dry_grass firefly_bush '+
         'brown_mushroom red_mushroom crimson_fungus warped_fungus azalea flowering_azalea sweet_berry_bush '+
         'wheat carrots potatoes beetroots nether_wart torchflower_crop pitcher_crop sugar_cane bamboo_sapling '+
+        'sulfur_spike pointed_dripstone amethyst_cluster small_amethyst_bud medium_amethyst_bud large_amethyst_bud '+ 
+        'small_dripleaf big_dripleaf big_dripleaf_stem cactus_flower bamboo lily_pad sea_pickle '+ 
+        'iron_chain copper_chain iron_bars ladder end_rod lightning_rod lantern soul_lantern flower_pot '+ 
+        'candle white_candle orange_candle magenta_candle light_blue_candle yellow_candle lime_candle pink_candle gray_candle light_gray_candle cyan_candle purple_candle blue_candle brown_candle green_candle red_candle black_candle '+ 
         'tripwire_hook torch wall_torch soul_torch soul_wall_torch redstone_torch redstone_wall_torch lever '+
         'oak_sapling spruce_sapling birch_sapling jungle_sapling acacia_sapling dark_oak_sapling cherry_sapling pale_oak_sapling mangrove_propagule'
     ).split(' ') as Set
@@ -396,7 +404,7 @@ class HtcPlantCompiler {
         double u=uv[0]+s*(uv[2]-uv[0]),v=uv[1]+t*(uv[3]-uv[1])
         int x=Math.max(0,Math.min(img.width-1,(int)Math.floor(u*img.width/16d)))
         int y=Math.max(0,Math.min(img.height-1,(int)Math.floor(v*img.height/16d)))
-        return (img.getRGB(x,y)>>>24)!=0
+        return (img.getRGB(x,y)>>>24)>=128
     }
     static int index(int x,int y,int z){return (y*N+z)*N+x}
     static int grid(double p){return Math.max(0,Math.min(N-1,(int)Math.floor(p*N/16d+1e-8d)))}
@@ -504,10 +512,11 @@ class HtcPlantCompiler {
                 // Base e haste sólidas: sem camada adicional na fronteira dos voxels.
                 rasterSolid(cells,e,variant)
             } else {
-                if(allOpaque && size.every{it>0}) rasterSolid(cells,e,variant)
+                if(allOpaque && size.every{it>0} && faces.size()==6) rasterSolid(cells,e,variant)
                 for(Map surface:faces) {
-                    boolean wire=hook && surface.face.texture=='#tripwire'
-                    raster(cells,e,variant,(String)surface.dir,(Map)surface.face,(BufferedImage)surface.image,wire)
+                    // Alguns modelos, como pitcher_plant, atravessam a fronteira do bloco.
+                    // A forma de seleção é limitada à célula proprietária.
+                    raster(cells,e,variant,(String)surface.dir,(Map)surface.face,(BufferedImage)surface.image,true)
                 }
             }
         }
@@ -523,10 +532,56 @@ class HtcPlantCompiler {
             if(!cache.containsKey(key)) cache[key]=model(zip,(Map)v,images)
             BitSet next=(BitSet)cache[key]
             if(common==null) common=(BitSet)next.clone()
-            else common.or(next)
+            else common.and(next)
         }
-        if(common==null) throw new IllegalArgumentException('Variantes vazias')
+        if(common==null || common.isEmpty()) throw new IllegalArgumentException('Sem geometria comum às variantes aleatórias')
         return common
+    }
+    // Faces reais: três pontos transformados, UV, rotação e máscara alfa.
+    // O raycast usa esses planos, não a grade de VoxelShape.
+    static List<String> surfaces(ZipFile zip,Map variant,Map images) {
+        Map data=HtcPanelCompiler.resolveModel(zip,(String)variant.model)
+        List<String> out=[]
+        for(Map e:data.elements) {
+            List lo=e.from,hi=e.to
+            for(def entry:e.faces.entrySet()) {
+                String dir=entry.key
+                Map face=entry.value
+                double[] o=transform(facePoint(dir,lo,hi,0d,0d),e,variant)
+                double[] p=transform(facePoint(dir,lo,hi,1d,0d),e,variant)
+                double[] q=transform(facePoint(dir,lo,hi,0d,1d),e,variant)
+                if((0..2).every{Math.abs(p[it]-o[it])<1e-8} ||
+                   (0..2).every{Math.abs(q[it]-o[it])<1e-8}) continue
+                List uv=face.uv ?: defaultUV(dir,lo,hi)
+                if(uv.size()!=4 || uv.any{it<0||it>16}) throw new IllegalArgumentException('UV fora da textura')
+                BufferedImage img=HtcPanelCompiler.texture(zip,(Map)data.textures,(String)face.texture,images,true)
+                StringBuilder mask=new StringBuilder()
+                boolean any=false
+                for(int y=0;y<16;y++) {
+                    int bits=0
+                    for(int x=0;x<16;x++) if((img.getRGB(x,y)>>>24)>=128) bits|=1<<x
+                    if(bits!=0) any=true
+                    mask.append(String.format('%04x',bits))
+                }
+                if(!any) continue
+                List coords=o.toList()+p.toList()+q.toList()
+                out.add((coords.collect{Math.round((double)it*1000000d)/16000000d}+uv+[(face.rotation?:0)]).join(',')+','+mask)
+            }
+        }
+        if(out.size()>384) throw new IllegalArgumentException('Limite de faces')
+        return out.unique().sort()
+    }
+    static String exactChoices(ZipFile zip,Object value,Map images,Map cache) {
+        List variants=value instanceof List ? (List)value : [value]
+        List<String> first=null
+        for(Map variant:variants) {
+            String key=JsonOutput.toJson(variant)
+            if(!cache.containsKey(key)) cache[key]=surfaces(zip,variant,images)
+            List<String> next=cache[key]
+            if(first==null) first=next
+            else if(first!=next) return '-'
+        }
+        return first ? first.join(';') : '-'
     }
     // Fusão gulosa dos voxels ocupados em cuboides disjuntos.
     static List boxes(BitSet cells) {
@@ -567,7 +622,7 @@ class HtcPlantCompiler {
     }
     static Map compile(ZipFile zip) {
         def rows=[],unsupported=[]
-        Map images=[:],cache=[:]
+        Map images=[:],cache=[:],surfaceCache=[:]
         for(String id:PLANTS.sort()) {
             String file='assets/minecraft/blockstates/'+id+'.json'
             if(zip.getEntry(file)==null) continue
@@ -576,14 +631,19 @@ class HtcPlantCompiler {
                 Map state=(Map)HtcPanelCompiler.json(zip,file)
                 if(state.variants instanceof Map) {
                     state.variants.each{k,v->
-                        try {local.add('minecraft:'+id+'|'+k+'|'+boxes(choices(zip,v,images,cache)).collect{it.join(',')}.join(';'))}
+                        try {
+                            String geometry=boxes(choices(zip,v,images,cache)).collect{it.join(',')}.join(';')
+                            String exact=exactChoices(zip,v,images,surfaceCache)
+                            local.add('minecraft:'+id+'|'+k+'|'+geometry+'|'+exact)
+                        }
                         catch(RuntimeException e) {unsupported.add(id+' ['+k+'] ('+e.message+')')}
                     }
                 } else if(state.multipart instanceof List) {
                     for(Map part:state.multipart) {
                         List<String> keys=selectors((Map)(part.when?:[:]))
                         String geometry=boxes(choices(zip,part.apply,images,cache)).collect{it.join(',')}.join(';')
-                        for(String key:keys) local.add('minecraft:'+id+'|'+key+'|'+geometry)
+                        String exact=exactChoices(zip,part.apply,images,surfaceCache)
+                        for(String key:keys) local.add('minecraft:'+id+'|'+key+'|'+geometry+'|'+exact)
                     }
                 } else throw new IllegalArgumentException('Blockstate não suportado')
                 rows.addAll(local)
@@ -670,7 +730,7 @@ tasks.register('generatePanelGeometry') {
         }
         Map plants=new ZipFile(source).withCloseable{HtcPlantCompiler.compile(it)}
         outputDir.get().file('htc/plant-shapes.txt').asFile.setText(
-            '# HTC vegetation v1; grade 32\n'+plants.rows.join('\n')+'\n','UTF-8')
+            '# HTC block selection v2; grade 32 + faces UV\n'+plants.rows.join('\n')+'\n','UTF-8')
         logger.lifecycle('HTC: '+plants.rows.size()+' regras de vegetação geradas.')
         if(plants.unsupported) logger.warn('HTC: vegetação com fallback vanilla: '+plants.unsupported)
         logger.lifecycle('HTC: '+result.renderModels.size()+' modelos de painel com faces internas gerados.')
@@ -765,6 +825,13 @@ tasks.register('plantGeometryTest') {
         assert ringCells.get(HtcPlantCompiler.index(9,8,9))
         assert !ringCells.get(HtcPlantCompiler.index(16,8,16))
         assert !ringCells.get(HtcPlantCompiler.index(9,10,9))
+        // Alfa abaixo do limiar não deve criar geometria.
+        BufferedImage faint=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB)
+        faint.setRGB(8,8,0x40224466 as int)
+        assert !HtcPlantCompiler.opaque(faint,[0,0,16,16],0,8.5d/16,8.5d/16)
+        BitSet clipped=new BitSet()
+        HtcPlantCompiler.raster(clipped,[from:[0,-5,8],to:[16,11,8]],[:],'south',[:],opaqueStem,true)
+        assert !clipped.isEmpty()
         assert HtcPlantCompiler.grid(8d-1e-12d)==16
         assert !HtcPlantCompiler.PLANTS.any{it.endsWith('_leaves')}
         BitSet diagonal=new BitSet()

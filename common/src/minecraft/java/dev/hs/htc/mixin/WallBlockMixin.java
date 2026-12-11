@@ -6,6 +6,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,7 +27,8 @@ abstract class WallBlockMixin {
     @Inject(method="getCollisionShape", at=@At("HEAD"), cancellable=true)
     private void htc$wall(BlockState state, BlockGetter level, BlockPos pos,
             CollisionContext context, CallbackInfoReturnable<VoxelShape> cir) {
-        if (!HTC_WALLS || state.getBlock().getClass()!=WallBlock.class) return;
+        if (!HTC_WALLS || state.getBlock().getClass()!=WallBlock.class ||
+            !(context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player)) return;
         var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (id!=null && id.toString().startsWith("minecraft:"))
             cir.setReturnValue(getShape(state,level,pos,context));

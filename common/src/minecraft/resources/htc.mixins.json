@@ -9,7 +9,8 @@
     "FenceGateBlockMixin",
     "ProjectileUtilMixin",
     "PanelBlockMixin",
-    "PlantOutlineMixin"
+    "PlantOutlineMixin",
+    "VoxelShapeRayMixin"
   ],
   "injectors": {
     "defaultRequire": 1
