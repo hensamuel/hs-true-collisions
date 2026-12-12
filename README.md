@@ -6,7 +6,7 @@ by HS_Artist
 
 Projeto independente para Minecraft Java 26.3, com Fabric, NeoForge e Forge como alvos nativos. Português brasileiro é o idioma prioritário.
 
-## 0.10.0-dev — experimental
+## 0.10.1-dev — experimental
 
 - Primeiro protótipo: cercas de madeira vanilla, com poste e duas barras por conexão; altura física de um bloco.
 - Geometria compartilhada, cache de 16 combinações e integração por Mixin nos três loaders.
@@ -45,6 +45,7 @@ Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram
 
 - Contornos de planos de duas faces usam a posição real da câmera extraída pelo cliente 26.3. Elimina o verso espelhado do desenho sem alterar o raycast. Arestas coincidentes são deduplicadas; máscaras de camadas com mesmo plano/UV são unidas.
 - Linha de armadilha e redstone: suporte a slots de textura com objeto `sprite` e condições multipart OR/AND. Inclui trilhos, teia, ovas de sapo, cacau, ovos, núcleo pesado, bolo, sensor solar, repetidor, comparador e alguns botões/placas de pressão. A seleção exata depende dos modelos gerados; não altera os gatilhos, redstone, escalada ou colisão física.
+- A geração reutiliza a transformação afim de cada face e limita a iteração de sólidos à AABB transformada; dados inválidos isolam apenas o bloco afetado.
 - O build grava `common/build/reports/htc/block-geometry-audit.txt` com todos os blockstates examinados, regras geradas, fallbacks e candidatos parciais para revisão. Não ativa automaticamente os candidatos. UV lock, modelos especiais, variantes aleatórias incompatíveis e resource packs continuam limitados.
 - Validação do usuário na 0.10.0: gancho funcional nos três estados, inclusive fios conectados; preservada a geometria do gancho. Estalactite, plantas e outros blocos apresentaram contornos precisos com alguns versos desalinhados. Validação visual e compilação da 0.10.1 pendentes.
 

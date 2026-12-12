@@ -48,11 +48,15 @@ public final class PlantShapes {
         try(var stream=PlantShapes.class.getResourceAsStream("/htc/plant-shapes.txt")) {
             if(stream==null) {LOG.warning("HTC: geometria de vegetação ausente.");return Map.of();}
             Map<String,List<Rule>> result=new HashMap<>();
+            var invalid=new java.util.HashSet<String>();
             try(var reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))) {
                 String line;
                 while((line=reader.readLine())!=null) {
                     if(line.isBlank()||line.startsWith("#")) continue;
                     String[] fields=line.split("\\|",-1);
+                    String block=fields[0];
+                    if(invalid.contains(block)) continue;
+                    try {
                     if(fields.length!=4||!fields[0].startsWith("minecraft:")||fields[0].endsWith("_leaves"))
                         throw new IllegalArgumentException("Regra de vegetação inválida");
                     Map<String,String> conditions=new HashMap<>();
@@ -83,6 +87,12 @@ public final class PlantShapes {
                         for(String face:faces) surfaces.add(BlockSurface.parse(face));
                     }
                     result.computeIfAbsent(fields[0],k->new ArrayList<>()).add(new Rule(Map.copyOf(conditions),shape,List.copyOf(surfaces)));
+                    } catch(RuntimeException malformed) {
+                        // Uma regra inválida não desativa os demais blocos.
+                        invalid.add(block);
+                        result.remove(block);
+                        LOG.warning("HTC: seleção vanilla para "+block+" (dados inválidos): "+malformed);
+                    }
                 }
             }
             result.replaceAll((k,v)->List.copyOf(v));

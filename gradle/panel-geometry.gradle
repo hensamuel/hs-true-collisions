@@ -422,11 +422,18 @@ class HtcPlantCompiler {
         int rotation=(face.rotation?:0) as int
         // Amostras subtexel. As células ocupadas seguem o plano girado em degraus finos.
         int samples=64
+        // Transformação afim: calcula os três vértices uma vez, não por amostra.
+        double[] origin=transform(facePoint(dir,lo,hi,0d,0d),element,variant)
+        double[] right=transform(facePoint(dir,lo,hi,1d,0d),element,variant)
+        double[] bottom=transform(facePoint(dir,lo,hi,0d,1d),element,variant)
+        if([origin,right,bottom].any{arr->arr.any{!Double.isFinite(it)}})
+            throw new IllegalArgumentException('Plano inválido')
+        double[] du=(0..2).collect{right[it]-origin[it]} as double[]
+        double[] dv=(0..2).collect{bottom[it]-origin[it]} as double[]
         for(int v=0;v<samples;v++) for(int u=0;u<samples;u++) {
             double s=(u+.5d)/samples,t=(v+.5d)/samples
             if(!opaque(img,uv,rotation,s,t)) continue
-            double[] p=transform(facePoint(dir,lo,hi,s,t),element,variant)
-            if(p.any{!Double.isFinite(it)}) throw new IllegalArgumentException('Plano inválido')
+            double[] p=[origin[0]+du[0]*s+dv[0]*t,origin[1]+du[1]*s+dv[1]*t,origin[2]+du[2]*s+dv[2]*t] as double[]
             if(p.any{it<-.001d||it>16.001d}) {
                 if(clipOutside) continue
                 throw new IllegalArgumentException('Plano fora do bloco')
@@ -451,9 +458,19 @@ class HtcPlantCompiler {
         double[] cx=cross(axes[1],axes[2]),cy=cross(axes[2],axes[0]),cz=cross(axes[0],axes[1])
         double det=dot(axes[0],cx)
         if(Math.abs(det)<1e-9) throw new IllegalArgumentException('Cuboide degenerado')
-        for(int y=0;y<N;y++) for(int z=0;z<N;z++) for(int x=0;x<N;x++) {
-            double[] p=[(x+.5d)*16/N-o[0],(y+.5d)*16/N-o[1],(z+.5d)*16/N-o[2]] as double[]
-            double a=dot(p,cx)/det,b=dot(p,cy)/det,c=dot(p,cz)/det
+        // Limita a iteração à AABB transformada, mas o teste continua afim.
+        int[] low=new int[3],high=new int[3]
+        for(int i=0;i<3;i++) {
+            double min=o[i],max=o[i]
+            for(int j=0;j<3;j++) {min+=Math.min(0d,axes[j][i]);max+=Math.max(0d,axes[j][i])}
+            low[i]=Math.max(0,(int)Math.floor(min*N/16d))
+            high[i]=Math.min(N,(int)Math.ceil(max*N/16d))
+        }
+        for(int y=low[1];y<high[1];y++) for(int z=low[2];z<high[2];z++) for(int x=low[0];x<high[0];x++) {
+            double px=(x+.5d)*16/N-o[0],py=(y+.5d)*16/N-o[1],pz=(z+.5d)*16/N-o[2]
+            double a=(px*cx[0]+py*cx[1]+pz*cx[2])/det
+            double b=(px*cy[0]+py*cy[1]+pz*cy[2])/det
+            double c=(px*cz[0]+py*cz[1]+pz*cz[2])/det
             if(a>=0&&a<=1&&b>=0&&b<=1&&c>=0&&c<=1) {
                 // Para o anel do gancho, extruda o alfa das duas faces largas
                 // pela espessura real. Não preenche o furo nem cria casca externa.
@@ -915,8 +932,8 @@ tasks.register('plantGeometryTest') {
         assert HtcPlantCompiler.selectors([facing:'east',flower_amount:'2|3|4'])==
             ['facing=east,flower_amount=2','facing=east,flower_amount=3','facing=east,flower_amount=4']
         // Redstone: OR de conexões, AND aninhado e valores alternativos.
-        assert HtcPlantCompiler.selectors([OR:[[north:'side|up',east:'side'],[south:'up']]]) as Set ==
-            ['east=side,north=side','east=side,north=up','south=up'] as Set
+        assert (HtcPlantCompiler.selectors([OR:[[north:'side|up',east:'side'],[south:'up']]]) as Set) ==
+            (['east=side,north=side','east=side,north=up','south=up'] as Set)
         assert HtcPlantCompiler.selectors([AND:[[north:'side|up'],[north:'up',east:'none']]])==['east=none,north=up']
         assert HtcPlantCompiler.selectors([AND:[[north:'side'],[north:'up']]]).isEmpty()
         // Coordenadas de um caule de flowerbed_1 antes da rotação.
@@ -954,7 +971,35 @@ tasks.register('plantGeometryTest') {
         assert solidCube.cardinality()==512
         assert solidCube.get(HtcPlantCompiler.index(10,10,10))
         assert !solidCube.get(HtcPlantCompiler.index(1,10,10))
-        logger.lifecycle('HTC: máscara de vegetação, vazios, rotação e fusão de voxels validados.')
+        // Fixture completa de blockstate multipart e material 26.3, sem JAR externo.
+        File fixture=File.createTempFile('htc-redstone-','.zip')
+        try {
+            fixture.withOutputStream { stream ->
+                new java.util.zip.ZipOutputStream(stream).withCloseable { zip ->
+                    def add={String path,byte[] bytes->
+                        zip.putNextEntry(new java.util.zip.ZipEntry('assets/minecraft/'+path))
+                        zip.write(bytes);zip.closeEntry()
+                    }
+                    Map model=[textures:[line:[sprite:'minecraft:block/test_wire',force_translucent:true]],
+                        elements:[[from:[0,0.25,0],to:[16,0.25,16],
+                            faces:[up:[uv:[0,0,16,16],texture:'#line'],down:[uv:[0,16,16,0],texture:'#line']]]]]
+                    Map state=[multipart:[[when:[OR:[[north:'side|up'],[south:'up']]],apply:[model:'minecraft:block/test_wire']]]]
+                    add('models/block/test_wire.json',JsonOutput.toJson(model).getBytes('UTF-8'))
+                    add('blockstates/redstone_wire.json',JsonOutput.toJson(state).getBytes('UTF-8'))
+                    add('blockstates/test_candidate.json',JsonOutput.toJson([variants:['':[model:'minecraft:block/test_wire']]]).getBytes('UTF-8'))
+                    ByteArrayOutputStream png=new ByteArrayOutputStream()
+                    ImageIO.write(image,'png',png)
+                    add('textures/block/test_wire.png',png.toByteArray())
+                }
+            }
+            new ZipFile(fixture).withCloseable { zip ->
+                Map result=HtcPlantCompiler.compile(zip)
+                assert result.rows.size()==3
+                assert result.rows.every{it.startsWith('minecraft:redstone_wire|') && it.endsWith(',1')}
+                assert HtcPlantCompiler.audit(zip,result).contains('test_candidate')
+            }
+        } finally {fixture.delete()}
+        logger.lifecycle('HTC: máscara, vazios, rotação, fusão de voxels e multipart redstone validados.')
     }
 }
 tasks.named('check') { dependsOn 'plantGeometryTest' }
