@@ -49,6 +49,14 @@ Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram
 - O build grava `common/build/reports/htc/block-geometry-audit.txt` com todos os blockstates examinados, regras geradas, fallbacks e candidatos parciais para revisão. Não ativa automaticamente os candidatos. UV lock, modelos especiais, variantes aleatórias incompatíveis e resource packs continuam limitados.
 - Validação do usuário na 0.10.0: gancho funcional nos três estados, inclusive fios conectados; preservada a geometria do gancho. Estalactite, plantas e outros blocos apresentaram contornos precisos com alguns versos desalinhados. Validação visual e compilação da 0.10.1 pendentes.
 
+## 0.10.2-dev — revisão do registro 26.3
+
+- Linha de armadilha: seleção reta de 2 × 2 pixels, centrada na altura visual de 1,5 px. Respeita as quatro conexões, incluindo o modelo isolado e a extensão de 12 px quando há um único braço. A textura, gancho e detecção da armadilha não são alterados.
+- Inventário de referência dos 1286 IDs de `minecraft:block` (mcmeta 26.3-summary). A auditoria agora classifica cada ID, identifica divergências entre o registro e os blockstates do JAR, separa fallbacks parciais e preserva folhas, lajes, escadas, carpetes comuns e painéis de vidro.
+- Novos candidatos explícitos (173 IDs): plantas em vasos, corais vivos/mortos, plantas aquáticas, mudas e arbustos da 26.3, variações de cobre, botões, placas, velas em bolos, fungo de prateleira, hastes e mecanismos. A cobertura real depende da geração; não altera colisão física.
+- Fallback de volume sólido apenas para famílias geométricas selecionadas, quando a leitura por alfa falha (botões, placas, tochas, bolo, ovos, núcleo pesado etc.). UV lock ortogonal para faces compatíveis; regiões UV parciais que exigem rotação e elementos com rotação própria continuam vanilla.
+- O relatório anterior do usuário registrou 1288 blockstates, 123 blocos com regras, 705 regras e 18 blocos solicitados sem regras. Os dois blockstates extras em relação ao registro são investigados no novo relatório. Testes de geração e validação visual da 0.10.2 pendentes.
+
 ## Desenvolvimento
 
 JDK 25 e Gradle Wrapper. O novo compilador de painéis usa o JAR cliente vanilla 26.3 existente no cache Loom ou instalação padrão; não faz downloads extras. Se não localizar, passe `-PhtcAssetsJar="caminho/do/cliente.jar"` no build/runClient. Os arquivos de colisão, máscara alfa do dragão, seleção de vegetação e modelos de painéis modificados são incluídos nos JARs dos três loaders. O servidor não precisa das texturas. `:common:check` executa testes sintéticos sem o JAR do jogo. Execute:
