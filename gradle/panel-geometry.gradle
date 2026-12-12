@@ -438,7 +438,6 @@ class HtcPlantCompiler {
         List lo=[0,0,0],hi=[16,16,16]
         double[] o=transform(facePoint(dir,lo,hi,0d,0d),[:],variant)
         double[] p=transform(facePoint(dir,lo,hi,1d,0d),[:],variant)
-        double[] q=transform(facePoint(dir,lo,hi,0d,1d),[:],variant)
         double[] center=transform(facePoint(dir,lo,hi,.5d,.5d),[:],variant)
         String target=['west','east','down','up','north','south'].find{d->
             double[] c=facePoint(d,lo,hi,.5d,.5d)
@@ -875,14 +874,41 @@ class HtcPlantCompiler {
         if(common==null||common.isEmpty()) throw new IllegalArgumentException('Sem volume sólido comum')
         return common
     }
+    // Um único cuboide pode conservar as faces afins exatas mesmo sem PNG.
+    // Vários cuboides usam a união voxel para não desenhar paredes internas.
+    static String solidExact(ZipFile zip,Object value) {
+        List variants=value instanceof List?(List)value:[value]
+        List<String> first=null
+        for(Map variant:variants) {
+            Map data=HtcPanelCompiler.resolveModel(zip,(String)variant.model)
+            if(data.elements?.size()!=1) return '-'
+            Map e=data.elements[0]
+            List<String> faces=[]
+            for(String dir:['west','east','down','up','north','south']) {
+                List coords=[]
+                for(List uv:[[0d,0d],[1d,0d],[0d,1d]])
+                    coords.addAll(transform(facePoint(dir,e.from,e.to,uv[0],uv[1]),e,variant).toList())
+                faces.add((coords.collect{Math.round((double)it*1000000d)/16000000d}+[0,0,16,16,0]).join(',')+','+('ffff'*16)+',0')
+            }
+            if(first==null) first=faces
+            else if(first!=faces) return '-'
+        }
+        return first?first.join(';'):'-'
+    }
+    static String solidRow(ZipFile zip,Object value,Map cache) {
+        return boxes(solidChoices(zip,value,cache)).collect{it.join(',')}.join(';')+'|'+solidExact(zip,value)
+    }
     static String geometryRow(ZipFile zip,String id,String selector,Object value,Map images,Map cache,Map surfaceCache) {
         if(id=='tripwire') return boxes(tripwire(selector)).collect{it.join(',')}.join(';')+'|-'
+        // As quatro variantes do caule diferem na UV, não no volume.
+        // As partes de folhas continuam usando a máscara alfa original.
+        if(id=='bamboo'&&selector.startsWith('age=')) return solidRow(zip,value,cache)
         try {
             String geometry=boxes(choices(zip,value,images,cache)).collect{it.join(',')}.join(';')
             return geometry+'|'+exactChoices(zip,value,images,surfaceCache)
         } catch(RuntimeException original) {
             if(!solidFamily(id)) throw original
-            return boxes(solidChoices(zip,value,cache)).collect{it.join(',')}.join(';')+'|-'
+            return solidRow(zip,value,cache)
         }
     }
     static Map compile(ZipFile zip) {
@@ -1149,6 +1175,11 @@ tasks.register('plantGeometryTest') {
                     add('models/block/test_wire.json',JsonOutput.toJson(model).getBytes('UTF-8'))
                     add('blockstates/redstone_wire.json',JsonOutput.toJson(state).getBytes('UTF-8'))
                     add('blockstates/test_candidate.json',JsonOutput.toJson([variants:['':[model:'minecraft:block/test_wire']]]).getBytes('UTF-8'))
+                    // Um núcleo sólido sem PNG não deve desaparecer.
+                    Map solid=[textures:[all:'minecraft:block/absent'],elements:[[from:[4,0,4],to:[12,8,12],
+                        faces:['west','east','down','up','north','south'].collectEntries{[(it):[texture:'#all']]}]]]
+                    add('models/block/test_core.json',JsonOutput.toJson(solid).getBytes('UTF-8'))
+                    add('blockstates/heavy_core.json',JsonOutput.toJson([variants:['':[model:'minecraft:block/test_core']]]).getBytes('UTF-8'))
                     ByteArrayOutputStream png=new ByteArrayOutputStream()
                     ImageIO.write(image,'png',png)
                     add('textures/block/test_wire.png',png.toByteArray())
@@ -1156,9 +1187,15 @@ tasks.register('plantGeometryTest') {
             }
             new ZipFile(fixture).withCloseable { zip ->
                 Map result=HtcPlantCompiler.compile(zip)
-                assert result.rows.size()==3
-                assert result.rows.every{it.startsWith('minecraft:redstone_wire|') && it.endsWith(',1')}
-                assert HtcPlantCompiler.audit(zip,result).contains('test_candidate')
+                assert result.rows.size()==4
+                assert result.rows.findAll{it.startsWith('minecraft:redstone_wire|')}.size()==3
+                assert result.rows.findAll{it.startsWith('minecraft:redstone_wire|')}.every{it.endsWith(',1')}
+                String core=result.rows.find{it.startsWith('minecraft:heavy_core|')}
+                assert core.startsWith('minecraft:heavy_core||8,0,8,24,16,24|')
+                assert core.split('\\|',-1)[3].split(';').length==6
+                String report=HtcPlantCompiler.audit(zip,result,['redstone_wire','heavy_core','missing_id'])
+                assert report.contains('test_candidate | modelo parcial a revisar')
+                assert report.contains('missing_id | registro sem blockstate no JAR')
             }
         } finally {fixture.delete()}
         logger.lifecycle('HTC: máscara, vazios, rotação, fusão de voxels e multipart redstone validados.')
