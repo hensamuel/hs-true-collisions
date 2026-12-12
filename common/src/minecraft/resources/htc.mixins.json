@@ -22,6 +22,7 @@
     "client.LivingEntityModelCaptureMixin",
     "client.EnderDragonModelCaptureMixin",
     "client.PanelModelManagerMixin",
-    "client.BlockDestroyParticlesMixin"
+    "client.BlockDestroyParticlesMixin",
+    "client.BlockOutlineCameraMixin"
   ]
 }

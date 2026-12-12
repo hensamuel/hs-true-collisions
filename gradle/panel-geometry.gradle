@@ -30,7 +30,11 @@ class HtcPanelCompiler {
         Set seen = [] as Set
         while (ref?.startsWith('#')) {
             if (!seen.add(ref)) throw new IllegalArgumentException('Ciclo de textura')
-            ref = (String)textures[ref.substring(1)]
+            Object binding = textures[ref.substring(1)]
+            // 26.3: o slot pode declarar sprite e propriedades de material.
+            if(binding instanceof Map) binding=binding.sprite
+            if(!(binding instanceof String)) throw new IllegalArgumentException('Slot de textura sem sprite: '+ref)
+            ref = (String)binding
         }
         if (!ref) throw new IllegalArgumentException('Textura não resolvida')
         String path = pathOf(ref, 'textures', '.png')
@@ -331,6 +335,9 @@ class HtcPlantCompiler {
         'small_dripleaf big_dripleaf big_dripleaf_stem cactus_flower bamboo lily_pad sea_pickle '+ 
         'iron_chain copper_chain iron_bars ladder end_rod lightning_rod lantern soul_lantern flower_pot '+ 
         'candle white_candle orange_candle magenta_candle light_blue_candle yellow_candle lime_candle pink_candle gray_candle light_gray_candle cyan_candle purple_candle blue_candle brown_candle green_candle red_candle black_candle '+ 
+        'tripwire redstone_wire rail powered_rail detector_rail activator_rail cobweb frogspawn '+
+        'cocoa turtle_egg sniffer_egg heavy_core cake daylight_detector repeater comparator '+
+        'stone_button polished_blackstone_button oak_button stone_pressure_plate oak_pressure_plate light_weighted_pressure_plate heavy_weighted_pressure_plate '+
         'tripwire_hook torch wall_torch soul_torch soul_wall_torch redstone_torch redstone_wall_torch lever '+
         'oak_sapling spruce_sapling birch_sapling jungle_sapling acacia_sapling dark_oak_sapling cherry_sapling pale_oak_sapling mangrove_propagule'
     ).split(' ') as Set
@@ -569,7 +576,12 @@ class HtcPlantCompiler {
                 }
                 if(!any) continue
                 List coords=o.toList()+p.toList()+q.toList()
-                out.add((coords.collect{Math.round((double)it*1000000d)/16000000d}+uv+[(face.rotation?:0)]).join(',')+','+mask)
+                // Planos sem espessura com duas faces: a face traseira pode
+                // ter a textura espelhada. O contorno deve escolher pelo observador.
+                Map opposite=[west:'east',east:'west',north:'south',south:'north',up:'down',down:'up']
+                int axis=dir in ['west','east'] ? 0 : (dir in ['up','down'] ? 1 : 2)
+                boolean paired=lo[axis]==hi[axis] && e.faces.containsKey(opposite[dir])
+                out.add((coords.collect{Math.round((double)it*1000000d)/16000000d}+uv+[(face.rotation?:0)]).join(',')+','+mask+','+(paired?'1':'0'))
             }
         }
         if(out.size()>384) throw new IllegalArgumentException('Limite de faces')
@@ -606,30 +618,116 @@ class HtcPlantCompiler {
     }
     // Expande disjunções de valores sem alterar o formato de regras do runtime.
     // Ex.: flower_amount=2|3|4 vira três condições exatas.
-    static List<String> selectors(Map when) {
+    static List<Map> conjunction(List<Map> left,List<Map> right) {
+        List<Map> out=[]
+        for(Map a:left) for(Map b:right) {
+            if(b.every{k,v->!a.containsKey(k)||a[k]==v}) {
+                Map merged=new TreeMap(a)
+                merged.putAll(b)
+                if(!out.contains(merged)) out.add(merged)
+                if(out.size()>128) throw new IllegalArgumentException('Limite de condições multipart')
+            }
+        }
+        return out
+    }
+    static List<Map> conditions(Map when,int depth=0) {
+        if(depth>8) throw new IllegalArgumentException('Condição multipart profunda')
         List<Map> combinations=[[:]]
         for(def entry:when.entrySet().sort{it.key}) {
             String key=entry.key.toString()
-            String value=entry.value.toString()
-            if(!(key==~ /[a-z_]+/) || !(value==~ /[a-z0-9_]+(\|[a-z0-9_]+)*/))
-                throw new IllegalArgumentException('Condição multipart complexa: '+key+'='+value)
-            List values=value.split('\\|').toList().unique()
-            if(combinations.size()*values.size()>128) throw new IllegalArgumentException('Limite de condições multipart')
-            combinations=combinations.collectMany{row->values.collect{v->row+[(key):v]}}
+            List<Map> alternatives=[]
+            if(key in ['OR','AND']) {
+                if(!(entry.value instanceof List)||entry.value.isEmpty()) throw new IllegalArgumentException('Condição composta vazia')
+                if(key=='AND') alternatives=[[:]]
+                for(Object branch:entry.value) {
+                    if(!(branch instanceof Map)) throw new IllegalArgumentException('Condição composta inválida')
+                    List<Map> next=conditions((Map)branch,depth+1)
+                    if(key=='AND') alternatives=conjunction(alternatives,next)
+                    else {
+                        alternatives.addAll(next)
+                        alternatives=alternatives.unique()
+                        if(alternatives.size()>128) throw new IllegalArgumentException('Limite de condições multipart')
+                    }
+                }
+            } else {
+                String value=entry.value.toString()
+                if(!(key==~ /[a-z_]+/) || !(value==~ /[a-z0-9_]+(\|[a-z0-9_]+)*/))
+                    throw new IllegalArgumentException('Condição multipart não suportada: '+key+'='+value)
+                alternatives=value.split('\\|').toList().unique().collect{v->[(key):v]}
+            }
+            combinations=conjunction(combinations,alternatives)
         }
-        return combinations.collect{row->row.collect{k,v->k+'='+v}.join(',')}
+        return combinations
+    }
+    static List<String> selectors(Map when) {
+        return conditions(when).collect{row->row.collect{k,v->k+'='+v}.join(',')}
     }
     static String selector(Map when) {
         List<String> keys=selectors(when)
         if(keys.size()!=1) throw new IllegalArgumentException('Condição não singular')
         return keys[0]
     }
+    // Auditoria de todos os blockstates do JAR: candidatos para revisão,
+    // não uma ativação automática em blocos cuja física já funciona.
+    static void modelRefs(Object node,Set<String> refs) {
+        if(node instanceof Map) {
+            if(node.model instanceof String) refs.add(node.model)
+            node.values().each{modelRefs(it,refs)}
+        } else if(node instanceof List) node.each{modelRefs(it,refs)}
+    }
+    static String modelKind(ZipFile zip,String id,Map cache) {
+        if(!cache.containsKey(id)) {
+            try {
+                Map model=HtcPanelCompiler.resolveModel(zip,id)
+                List elements=model.elements
+                if(!elements) cache[id]='especial'
+                else if(elements.any{e->e.from==[0,0,0] && e.to==[16,16,16] && !e.rotation && e.faces?.size()==6})
+                    cache[id]='cubo'
+                else cache[id]='parcial'
+            } catch(Exception ignored) {cache[id]='especial'}
+        }
+        return cache[id]
+    }
+    static String audit(ZipFile zip,Map compiled) {
+        String prefix='assets/minecraft/blockstates/'
+        Map<String,Integer> counts=[:]
+        compiled.rows.each{row->String id=row.split('\\|',-1)[0].substring(10);counts[id]=(counts[id]?:0)+1}
+        List candidates=[],special=[],missing=[]
+        Map cache=[:]
+        int total=0
+        for(def entry:Collections.list(zip.entries()).findAll{it.name.startsWith(prefix)&&it.name.endsWith('.json')}.sort{it.name}) {
+            total++
+            String id=entry.name.substring(prefix.length(),entry.name.length()-5)
+            if(PLANTS.contains(id)) {
+                if(!counts.containsKey(id)) missing.add(id)
+                continue
+            }
+            if(id.endsWith('_leaves')||id.endsWith('_fence')||id.endsWith('_fence_gate')||
+               id.endsWith('_wall')||id.endsWith('_door')||id.endsWith('_trapdoor')) continue
+            try {
+                Set<String> refs=[] as Set
+                modelRefs(HtcPanelCompiler.json(zip,entry.name),refs)
+                Set kinds=refs.collect{modelKind(zip,it,cache)} as Set
+                if(kinds.contains('parcial')) candidates.add(id)
+                else if(kinds.isEmpty()||kinds.contains('especial')) special.add(id)
+            } catch(Exception ignored) {special.add(id)}
+        }
+        return (['HTC — auditoria de modelos vanilla','Blockstates examinados: '+total,
+            'Blocos com regras geradas: '+counts.size(),'Regras geradas: '+compiled.rows.size(),
+            '', '[Regras por bloco]']+counts.sort().collect{k,v->k+': '+v}+
+            ['', '[Blocos solicitados sem regras]']+missing+
+            ['', '[Estados/modelos com fallback]']+compiled.unsupported+
+            ['', '[Candidatos com modelo parcial, não ativados automaticamente]']+candidates+
+            ['', '[Modelos especiais ou não resolvidos]']+special+
+            ['', 'Folhas e famílias já tratadas de cercas, muros, portas e alçapões foram excluídas dos candidatos.',
+            'Um modelo parcial não implica erro na seleção vanilla. Revisar antes de ativar.']).join('\n')+'\n'
+    }
     static Map compile(ZipFile zip) {
         def rows=[],unsupported=[]
         Map images=[:],cache=[:],surfaceCache=[:]
         for(String id:PLANTS.sort()) {
             String file='assets/minecraft/blockstates/'+id+'.json'
-            if(zip.getEntry(file)==null) continue
+            if(zip.getEntry(file)==null) {unsupported.add(id+' (blockstate ausente)');continue}
             def local=[]
             try {
                 Map state=(Map)HtcPanelCompiler.json(zip,file)
@@ -734,7 +832,11 @@ tasks.register('generatePanelGeometry') {
         }
         Map plants=new ZipFile(source).withCloseable{HtcPlantCompiler.compile(it)}
         outputDir.get().file('htc/plant-shapes.txt').asFile.setText(
-            '# HTC block selection v2; grade 32 + faces UV\n'+plants.rows.join('\n')+'\n','UTF-8')
+            '# HTC block selection v3; grade 32 + faces UV orientadas\n'+plants.rows.join('\n')+'\n','UTF-8')
+        File auditFile=layout.buildDirectory.file('reports/htc/block-geometry-audit.txt').get().asFile
+        auditFile.parentFile.mkdirs()
+        auditFile.setText(new ZipFile(source).withCloseable{HtcPlantCompiler.audit(it,plants)},'UTF-8')
+        logger.lifecycle('HTC: auditoria de blocos em '+auditFile)
         logger.lifecycle('HTC: '+plants.rows.size()+' regras de vegetação geradas.')
         if(plants.unsupported) logger.warn('HTC: vegetação com fallback vanilla: '+plants.unsupported)
         logger.lifecycle('HTC: '+result.renderModels.size()+' modelos de painel com faces internas gerados.')
@@ -812,6 +914,11 @@ tasks.register('plantGeometryTest') {
         assert HtcPlantCompiler.selector([north:'true',up:'false'])=='north=true,up=false'
         assert HtcPlantCompiler.selectors([facing:'east',flower_amount:'2|3|4'])==
             ['facing=east,flower_amount=2','facing=east,flower_amount=3','facing=east,flower_amount=4']
+        // Redstone: OR de conexões, AND aninhado e valores alternativos.
+        assert HtcPlantCompiler.selectors([OR:[[north:'side|up',east:'side'],[south:'up']]]) as Set ==
+            ['east=side,north=side','east=side,north=up','south=up'] as Set
+        assert HtcPlantCompiler.selectors([AND:[[north:'side|up'],[north:'up',east:'none']]])==['east=none,north=up']
+        assert HtcPlantCompiler.selectors([AND:[[north:'side'],[north:'up']]]).isEmpty()
         // Coordenadas de um caule de flowerbed_1 antes da rotação.
         BitSet stem=new BitSet()
         BufferedImage opaqueStem=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB)

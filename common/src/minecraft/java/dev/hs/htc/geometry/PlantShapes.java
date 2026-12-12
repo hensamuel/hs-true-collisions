@@ -29,7 +29,7 @@ public final class PlantShapes {
     private static final boolean ENABLED=Boolean.parseBoolean(System.getProperty("htc.precisePlants","true"));
     private record Rule(Map<String,String> when,VoxelShape shape,List<BlockSurface> surfaces){}
     private record Selection(VoxelShape shape,List<BlockSurface> surfaces){}
-    public record Exact(List<BlockSurface> surfaces,Vec3 offset){}
+    public record Exact(List<BlockSurface> surfaces,Vec3 offset,Point viewer){}
     private static final Map<VoxelShape,Exact> EXACT=Collections.synchronizedMap(new WeakHashMap<>());
     private static final boolean EXACT_ENABLED=Boolean.parseBoolean(System.getProperty("htc.exactBlockRay","true"));
     private static final Map<String,List<Rule>> DATA=load();
@@ -107,7 +107,7 @@ public final class PlantShapes {
             if(rule.surfaces().isEmpty()) exact=false;
             else surfaces.addAll(rule.surfaces());
         }
-        return shape.isEmpty()?Optional.empty():Optional.of(new Selection(shape,exact?List.copyOf(surfaces):List.of()));
+        return shape.isEmpty()?Optional.empty():Optional.of(new Selection(shape,exact?BlockSurface.merge(surfaces):List.of()));
     }
     public static VoxelShape refine(BlockState state,BlockPos pos,VoxelShape original) {
         if(DATA.isEmpty()||original.isEmpty()||Boolean.TRUE.equals(VANILLA_OUTLINE.get())) return original;
@@ -121,17 +121,47 @@ public final class PlantShapes {
         if(cached.isEmpty()) return original;
         var offset=state.getOffset(pos);
         Selection selection=cached.get();
-        VoxelShape shape=offset.x==0&&offset.y==0&&offset.z==0?selection.shape():selection.shape().move(offset.x,offset.y,offset.z);
-        // Não registra singletons vanilla compartilhados.
-        if(EXACT_ENABLED && !selection.surfaces().isEmpty() && shape!=Shapes.block())
-            EXACT.put(shape,new Exact(selection.surfaces(),offset));
+        boolean exact=EXACT_ENABLED&&!selection.surfaces().isEmpty();
+        // A forma exata pertence a uma consulta, inclusive quando offset=0.
+        // Não reutilizar a forma do cache entre servidor, raycast e contorno.
+        VoxelShape shape=exact||offset.x!=0||offset.y!=0||offset.z!=0
+            ?selection.shape().move(offset.x,offset.y,offset.z):selection.shape();
+        if(exact && shape!=selection.shape() && shape!=Shapes.block())
+            EXACT.put(shape,new Exact(selection.surfaces(),offset,null));
         return shape;
     }
     public static Exact exact(VoxelShape shape) {return EXACT_ENABLED?EXACT.get(shape):null;}
+    /** Chamado apenas durante a extração do contorno cliente, com a câmera real. */
+    public static void outlineViewer(VoxelShape shape,BlockPos pos,Vec3 camera) {
+        Exact exact=exact(shape);
+        if(exact==null) return;
+        Vec3 offset=exact.offset();
+        Point viewer=new Point(camera.x-pos.getX()-offset.x,camera.y-pos.getY()-offset.y,camera.z-pos.getZ()-offset.z);
+        EXACT.put(shape,new Exact(exact.surfaces(),offset,viewer));
+    }
+    private record Vertex(long x,long y,long z) implements Comparable<Vertex> {
+        static Vertex of(Point p){return new Vertex(Math.round(p.x()*1e7),Math.round(p.y()*1e7),Math.round(p.z()*1e7));}
+        public int compareTo(Vertex b) {
+            int c=Long.compare(x,b.x);if(c!=0)return c;
+            c=Long.compare(y,b.y);return c!=0?c:Long.compare(z,b.z);
+        }
+    }
+    private record Edge(Vertex a,Vertex b) {
+        static Edge of(Point a,Point b) {
+            Vertex x=Vertex.of(a),y=Vertex.of(b);
+            return x.compareTo(y)<=0?new Edge(x,y):new Edge(y,x);
+        }
+    }
     public static void edges(Exact exact,Shapes.DoubleLineConsumer consumer) {
         Vec3 offset=exact.offset();
-        for(BlockSurface face:exact.surfaces()) face.edges((a,b)->consumer.consume(
-            a.x()+offset.x,a.y()+offset.y,a.z()+offset.z,b.x()+offset.x,b.y()+offset.y,b.z()+offset.z));
+        var seen=new java.util.HashSet<Edge>();
+        for(BlockSurface face:exact.surfaces()) {
+            if(!face.outlineVisible(exact.viewer())) continue;
+            face.edges((a,b)->{
+                if(seen.add(Edge.of(a,b))) consumer.consume(
+                    a.x()+offset.x,a.y()+offset.y,a.z()+offset.z,b.x()+offset.x,b.y()+offset.y,b.z()+offset.z);
+            });
+        }
     }
     public static BlockHitResult clip(Exact exact,Vec3 from,Vec3 to,BlockPos pos) {
         Vec3 offset=exact.offset();

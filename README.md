@@ -41,6 +41,13 @@ Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram
 - Variantes aleatórias: interseção conservadora da grade, raycast exato somente se as faces coincidirem; se não houver interseção, fallback vanilla. Texturas animadas usam pixels presentes em todos os quadros. Não resolve ainda resource packs personalizados.
 - Cercas, muros e portões fechados: redução da altura de colisão somente no contexto de jogador. Mobs e consultas sem entidade mantêm a barreira vanilla; portões abertos continuam transitáveis. Validação em jogo e nos três loaders pendente.
 
+## 0.10.1-dev — contorno orientado e auditoria
+
+- Contornos de planos de duas faces usam a posição real da câmera extraída pelo cliente 26.3. Elimina o verso espelhado do desenho sem alterar o raycast. Arestas coincidentes são deduplicadas; máscaras de camadas com mesmo plano/UV são unidas.
+- Linha de armadilha e redstone: suporte a slots de textura com objeto `sprite` e condições multipart OR/AND. Inclui trilhos, teia, ovas de sapo, cacau, ovos, núcleo pesado, bolo, sensor solar, repetidor, comparador e alguns botões/placas de pressão. A seleção exata depende dos modelos gerados; não altera os gatilhos, redstone, escalada ou colisão física.
+- O build grava `common/build/reports/htc/block-geometry-audit.txt` com todos os blockstates examinados, regras geradas, fallbacks e candidatos parciais para revisão. Não ativa automaticamente os candidatos. UV lock, modelos especiais, variantes aleatórias incompatíveis e resource packs continuam limitados.
+- Validação do usuário na 0.10.0: gancho funcional nos três estados, inclusive fios conectados; preservada a geometria do gancho. Estalactite, plantas e outros blocos apresentaram contornos precisos com alguns versos desalinhados. Validação visual e compilação da 0.10.1 pendentes.
+
 ## Desenvolvimento
 
 JDK 25 e Gradle Wrapper. O novo compilador de painéis usa o JAR cliente vanilla 26.3 existente no cache Loom ou instalação padrão; não faz downloads extras. Se não localizar, passe `-PhtcAssetsJar="caminho/do/cliente.jar"` no build/runClient. Os arquivos de colisão, máscara alfa do dragão, seleção de vegetação e modelos de painéis modificados são incluídos nos JARs dos três loaders. O servidor não precisa das texturas. `:common:check` executa testes sintéticos sem o JAR do jogo. Execute:

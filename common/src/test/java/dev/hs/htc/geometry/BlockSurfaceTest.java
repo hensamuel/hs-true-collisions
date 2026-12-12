@@ -27,6 +27,18 @@ public final class BlockSurfaceTest {
         BlockSurface mirror=BlockSurface.parse("0,1,0,1,1,1,0,0,0,16,0,0,16,0,"+first);
         check(mirror.intersect(new Point(.97,.5,1),new Point(.97,.5,0))!=null,"UV espelhado");
         check(mirror.intersect(new Point(.03,.5,1),new Point(.03,.5,0))==null,"UV espelhado vazio");
-        System.out.println("HTC: faces diagonais, alfa, contorno e UV espelhado validados.");
+        // Duas faces coincidentes com alfa assimétrico: apenas a face voltada à câmera.
+        BlockSurface front=BlockSurface.parse("0,1,.5,1,1,.5,0,0,.5,0,0,16,16,0,"+first+",1");
+        BlockSurface back=BlockSurface.parse("1,1,.5,0,1,.5,1,0,.5,0,0,16,16,0,"+first+",1");
+        check(front.outlineVisible(new Point(.5,.5,2))&&!back.outlineVisible(new Point(.5,.5,2)),"contorno frontal");
+        check(!front.outlineVisible(new Point(.5,.5,-1))&&back.outlineVisible(new Point(.5,.5,-1)),"contorno traseiro");
+        check(face.outlineVisible(new Point(.5,.5,-1)),"sólido conserva arestas");
+        BlockSurface overlay=BlockSurface.parse("0,1,.5,1,1,.5,0,0,.5,0,0,16,16,0,"+"8000".repeat(16)+",1");
+        var merged=BlockSurface.merge(List.of(front,overlay,front,back));
+        check(merged.size()==2,"camadas iguais fundidas, verso independente");
+        check(merged.get(0).intersect(new Point(.97,.5,1),new Point(.97,.5,0))!=null,"overlay acrescenta alfa");
+        check(merged.get(0).intersect(new Point(.03,.5,1),new Point(.03,.5,0))!=null,"base preservada");
+        check(merged.get(0).intersect(new Point(.5,.5,1),new Point(.5,.5,0))==null,"vão preservado");
+        System.out.println("HTC: faces diagonais, alfa, UV espelhado, câmera e camadas validados.");
     }
 }
