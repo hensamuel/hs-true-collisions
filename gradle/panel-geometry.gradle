@@ -795,7 +795,8 @@ class HtcPlantCompiler {
         }
         Set<String> registered=registry as Set
         List absent=registered.findAll{!status.containsKey(it)}.sort()
-        List extra=registry.isEmpty()?[]:status.keySet().findAll{!registered.contains(it)}.sort()
+        List extra=[]
+        if(!registry.isEmpty()) extra=status.keySet().findAll{!registered.contains(it)}.sort()
         absent.each{status[it]='registro sem blockstate no JAR'}
         Map totals=status.values().countBy{it}
         return (['HTC — auditoria de modelos vanilla','Blockstates examinados: '+total,
