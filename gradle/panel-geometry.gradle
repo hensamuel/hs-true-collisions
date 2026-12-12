@@ -368,7 +368,15 @@ class HtcPlantCompiler {
         'warped_pressure_plate waxed_copper_bars waxed_copper_chain waxed_copper_lantern waxed_exposed_copper_bars waxed_exposed_copper_chain '+
         'waxed_exposed_copper_lantern waxed_exposed_lightning_rod waxed_lightning_rod waxed_oxidized_copper_bars waxed_oxidized_copper_chain waxed_oxidized_copper_lantern '+
         'waxed_oxidized_lightning_rod waxed_weathered_copper_bars waxed_weathered_copper_chain waxed_weathered_copper_lantern waxed_weathered_lightning_rod weathered_copper_bars '+
-        'weathered_copper_chain weathered_copper_lantern weathered_lightning_rod white_candle_cake yellow_candle_cake '
+        'weathered_copper_chain weathered_copper_lantern weathered_lightning_rod white_candle_cake yellow_candle_cake '+
+        'acacia_shelf bamboo_shelf birch_shelf black_bed blue_bed brown_bed '+
+        'cactus campfire candle_cake cauldron cherry_shelf chiseled_bookshelf '+
+        'crimson_shelf cyan_bed dark_oak_shelf gray_bed green_bed grindstone '+
+        'jungle_shelf lava_cauldron lectern light_blue_bed light_gray_bed lime_bed '+
+        'magenta_bed mangrove_roots mangrove_shelf oak_shelf orange_bed pale_oak_shelf '+
+        'pink_bed piston_head poplar_shelf powder_snow_cauldron purple_bed red_bed '+
+        'scaffolding soul_campfire spruce_shelf straw_bed warped_shelf water_cauldron '+
+        'white_bed yellow_bed '
     ).split(' ') as Set
     static double[] rotate(double[] p,int axis,double degrees,double[] origin,boolean rescale) {
         double[] q=p.clone()
@@ -430,8 +438,32 @@ class HtcPlantCompiler {
         }
     }
     // UV lock em rotações ortogonais: compara os eixos UV da face girada
-    // com os eixos canônicos da direção final. Sub-retângulos não triviais
-    // permanecem em fallback em vez de deslocar a textura incorretamente.
+    // com os eixos canônicos da direção final. A transformação age no atlas
+    // normalizado em torno do centro da textura, preservando recortes e espelhos.
+    static List<Double> rotateUV(double s,double t,int rotation) {
+        switch(rotation) {
+            case 0: return [s,t]
+            case 90: return [t,1d-s]
+            case 180: return [1d-s,1d-t]
+            case 270: return [1d-t,s]
+            default: throw new IllegalArgumentException('Rotação UV inválida')
+        }
+    }
+    static Map rotateLockedUV(Map face,List uv,int correction) {
+        if(uv.size()!=4||uv.any{!Double.isFinite((double)it)}) throw new IllegalArgumentException('UV inválida')
+        int rotation=(face.rotation?:0) as int
+        int combined=(rotation+correction)%360
+        List<Double> rect=[]
+        for(double corner:[0d,1d]) {
+            List st=rotateUV(corner,corner,(360-combined)%360)
+            List original=rotateUV((double)st[0],(double)st[1],rotation)
+            double x=((double)uv[0]+original[0]*(uv[2]-uv[0]))/16d
+            double y=((double)uv[1]+original[1]*(uv[3]-uv[1]))/16d
+            List transformed=rotateUV(x,y,correction)
+            rect.addAll(transformed.collect{Math.round((double)it*16000000d)/1000000d})
+        }
+        return face+[uv:rect,rotation:combined]
+    }
     static Map lockedFace(Map e,Map variant,String dir,Map face) {
         if(!variant.uvlock) return face
         if(e.rotation) throw new IllegalArgumentException('UV lock com rotação de elemento')
@@ -451,8 +483,7 @@ class HtcPlantCompiler {
         if(correction<0) throw new IllegalArgumentException('UV lock inválido')
         if(correction==0) return face
         List uv=face.uv ?: defaultUV(dir,e.from,e.to)
-        if(uv!=[0,0,16,16]) throw new IllegalArgumentException('UV lock em região parcial')
-        return face+[uv:uv,rotation:((face.rotation?:0)+correction)%360]
+        return rotateLockedUV(face,uv,correction)
     }
     static boolean opaque(BufferedImage img,List uv,int rotation,double s,double t) {
         switch(rotation) {
@@ -776,6 +807,14 @@ class HtcPlantCompiler {
                 else status[id]=failed.contains(id)?'regras geradas + fallback':'regras geradas'
                 continue
             }
+            if(id in ['item_frame','glow_item_frame']) {status[id]='asset de entidade fora do registro';continue}
+            if(id in ['air','cave_air','void_air','water','lava','bubble_column','barrier','light','structure_void',
+                      'end_gateway','end_portal','nether_portal','fire','soul_fire','moving_piston']) {
+                status[id]='comportamento especial vanilla preservado';continue
+            }
+            if(id in ['dirt_path','farmland','snow','powder_snow','brown_mushroom_block','red_mushroom_block','mushroom_stem']) {
+                status[id]='geometria vanilla preservada';continue
+            }
             if(id.endsWith('_leaves')) {status[id]='folhas preservadas';continue}
             if(id.endsWith('_fence')||id.endsWith('_fence_gate')||id.endsWith('_wall')||id.endsWith('_door')||id.endsWith('_trapdoor')) {
                 status[id]='família dedicada HTC';continue
@@ -846,7 +885,7 @@ class HtcPlantCompiler {
             id in ['cake','heavy_core','turtle_egg','sniffer_egg','torch','wall_torch',
                 'soul_torch','soul_wall_torch','redstone_torch','redstone_wall_torch',
                 'copper_torch','copper_wall_torch','daylight_detector','shelf_mushroom',
-                'anvil','chipped_anvil','damaged_anvil','dragon_egg','dried_ghast']
+                'anvil','chipped_anvil','damaged_anvil','dragon_egg','dried_ghast','end_portal_frame','pitcher_crop']
     }
     static BitSet solidModel(ZipFile zip,Map variant) {
         if((variant.z?:0)!=0||!((variant.x?:0) in [0,90,180,270])||!((variant.y?:0) in [0,90,180,270]))
@@ -904,6 +943,17 @@ class HtcPlantCompiler {
         // As quatro variantes do caule diferem na UV, não no volume.
         // As partes de folhas continuam usando a máscara alfa original.
         if(id=='bamboo'&&selector.startsWith('age=')) return solidRow(zip,value,cache)
+        // O centro e as extensões do coro são volumes. As variantes de
+        // fechamento têm só uma face de textura, mas a mesma caixa central.
+        if(id=='chorus_plant'||id.endsWith('_shelf')||id.endsWith('_bed')||
+            id in ['cauldron','water_cauldron','lava_cauldron','powder_snow_cauldron','grindstone','lectern'])
+            return boxes(solidChoices(zip,value,cache)).collect{it.join(',')}.join(';')+'|-'
+        if(value instanceof Map) {
+            String model=value.model?.toString()?.replaceFirst('^minecraft:','')
+            if((id=='pale_moss_carpet'&&model=='block/pale_moss_carpet')||
+                (id=='brewing_stand'&&model=='block/brewing_stand'))
+                return solidRow(zip,value,cache)
+        }
         try {
             String geometry=boxes(choices(zip,value,images,cache)).collect{it.join(',')}.join(';')
             return geometry+'|'+exactChoices(zip,value,images,surfaceCache)
@@ -1160,6 +1210,11 @@ tasks.register('plantGeometryTest') {
         assert HtcPlantCompiler.boxes(HtcPlantCompiler.tripwire('north=true,east=false,south=true,west=false'))==[[14,1,0,18,5,32]]
         assert HtcPlantCompiler.lockedFace([from:[0,0,0],to:[16,16,0]],[uvlock:true,y:90],'north',[uv:[0,0,16,16]]).rotation==null
         assert HtcPlantCompiler.lockedFace([from:[0,0,0],to:[16,16,0]],[uvlock:true,x:270],'north',[uv:[0,0,16,16]]).rotation==180
+        // UV lock preserva a região inteira mesmo quando ela está espelhada.
+        assert HtcPlantCompiler.rotateLockedUV([:], [16,0,0,16],180).uv==[16,0,0,16]
+        assert HtcPlantCompiler.rotateLockedUV([:], [16,0,0,16],90).uv==[0,16,16,0]
+        assert HtcPlantCompiler.rotateLockedUV([:], [2,4,6,10],90).uv==[4,10,10,14]
+        assert HtcPlantCompiler.rotateLockedUV([:], [2,4,6,10],270).uv==[6,2,12,6]
         // Fixture completa de blockstate multipart e material 26.3, sem JAR externo.
         File fixture=File.createTempFile('htc-redstone-','.zip')
         try {

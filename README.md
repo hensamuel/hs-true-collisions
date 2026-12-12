@@ -58,6 +58,14 @@ Validação relatada após 0.9.0: demais partes da cerejeira validadas; restaram
 - Fallback de volume sólido apenas para famílias geométricas selecionadas, quando a leitura por alfa falha (botões, placas, tochas, bolo, ovos, núcleo pesado etc.). UV lock ortogonal para faces compatíveis; regiões UV parciais que exigem rotação e elementos com rotação própria continuam vanilla.
 - O relatório anterior do usuário registrou 1288 blockstates, 123 blocos com regras, 705 regras e 18 blocos solicitados sem regras. Os dois blockstates extras em relação ao registro são investigados no novo relatório. Testes de geração e validação visual da 0.10.2 pendentes.
 
+## 0.10.3-dev — auditoria e UV lock
+
+- Auditoria da 0.10.2 enviada pelo usuário: 1.286 IDs do registro encontrados, 1.288 blockstates, 307 IDs com regras, 1.620 regras; sete fallbacks integrais. Os dois assets excedentes são molduras de entidades.
+- UV lock ortogonal transforma também o recorte e o espelhamento da região UV. Alvos: trepadeiras, líquen, resina, veias de sculk e laterais do carpete de musgo pálido. Rotação de elemento combinada com UV lock continua não suportada.
+- Base do suporte de poções e carpete de musgo pálido usam os volumes dos modelos, mantendo as demais partes por alfa. Planta do coro usa os volumes das partes conectadas/fechadas. Moldura do portal e estágio inicial do pitcher crop podem usar fallback sólido; estados sem geometria continuam vanilla.
+- Mais 44 IDs candidatos: camas, prateleiras, caldeirões, bancada de rebolo, púlpito, andaime, fogueiras, raízes e outros. Camas, prateleiras, caldeirões, rebolo e púlpito usam união de cuboides do modelo. Não altera física, animação ou interação dos blocos.
+- Relatório diferencia assets de entidade, blocos de comportamento especial e geometrias vanilla preservadas. Modelos especiais, como baús e cabeças, continuam para revisão dedicada. Testes e geração no jogo pendentes.
+
 ## Desenvolvimento
 
 JDK 25 e Gradle Wrapper. O novo compilador de painéis usa o JAR cliente vanilla 26.3 existente no cache Loom ou instalação padrão; não faz downloads extras. Se não localizar, passe `-PhtcAssetsJar="caminho/do/cliente.jar"` no build/runClient. Os arquivos de colisão, máscara alfa do dragão, seleção de vegetação e modelos de painéis modificados são incluídos nos JARs dos três loaders. O servidor não precisa das texturas. `:common:check` executa testes sintéticos sem o JAR do jogo. Execute:
